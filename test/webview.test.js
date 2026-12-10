@@ -288,6 +288,8 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   const glassLines = descendants(pies[0], (item) => item.tagName === 'LINE');
   assert.strictEqual(glassLines.length, 3, 'thin external separators between the four slices');
   assert.ok(glassLines.every((line) => line.style.stroke.indexOf('editor-background') !== -1), 'separators match the background');
+  const localLines = descendants(pies[1], (item) => item.tagName === 'LINE');
+  assert.strictEqual(localLines.length, 2, 'local models pie separates the two slices and the closing seam');
   const rims = descendants(pies[0], (item) => item.tagName === 'CIRCLE');
   assert.strictEqual(rims.length, 5, 'track + four slices, no extra rims');
   assert.strictEqual(posted.length, postedBefore, 'scheme switching is local, no message sent');

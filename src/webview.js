@@ -227,7 +227,7 @@ canvas.spark { width: 100%; height: 90px; display: block; }
 .switch:disabled { opacity: .5; cursor: default; }
 
 /* memory charts */
-.stackbar { display: flex; gap: 2px; height: 14px; }
+.stackbar { display: flex; gap: 0; height: 14px; }
 .stackbar.slim { height: 9px; margin-top: 3px; }
 .seg-block { display: flex; height: 100%; border: 1px solid rgba(255,255,255,.38); border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 .seg-block > div { height: 100%; transition: width .3s ease; }
@@ -368,7 +368,7 @@ const SHARED_JS = `
     return node;
   }
 
-  function donut(slices, centerBig, centerSmall, separated) {
+  function donut(slices, centerBig, centerSmall, separatorFractions) {
     const wrap = h('div', { className: 'pie' });
     const svg = svgEl('svg', { viewBox: '0 0 120 120' });
     const radius = 42;
@@ -406,12 +406,11 @@ const SHARED_JS = `
         svg.appendChild(text);
       }
     });
-    if (separated) {
-      let acc = 0;
-      slices.forEach(function (slice, index) {
-        acc += Math.max(0, slice.value || 0) / total;
-        if (index >= slices.length - 1 || !total) return;
-        const angle = acc * Math.PI * 2 - Math.PI / 2;
+    if (Array.isArray(separatorFractions) && total > 0) {
+      separatorFractions.forEach(function (fraction) {
+        const value = Math.min(1, Math.max(0, Number(fraction) || 0));
+        if (!value) return;
+        const angle = (value % 1) * Math.PI * 2 - Math.PI / 2;
         const separator = svgEl('line', {
           x1: (60 + Math.cos(angle) * 33).toFixed(1),
           y1: (60 + Math.sin(angle) * 33).toFixed(1),
@@ -579,16 +578,32 @@ const SHARED_JS = `
       { value: data.other, color: SLICE_COLORS.other, caption: caption(data.otherPct) },
       { value: data.free, color: SLICE_COLORS.free, caption: caption(data.freePct) },
     ];
+    const sliceTotal = data.vscodeBody + data.models + data.other + data.free;
+    const systemFractions = sliceTotal > 0 ? [
+      (data.vscodeBody + data.models) / sliceTotal,
+      (data.vscodeBody + data.models + data.other) / sliceTotal,
+      1,
+    ] : [];
     box.appendChild(h('div', { className: 'pie-wrap' }, [
-      donut(slices, bytes(data.used), t('mem.systemUsedShort') + ' · ' + data.usedPct.toFixed(0) + '%', true),
+      donut(slices, bytes(data.used), t('mem.systemUsedShort') + ' · ' + data.usedPct.toFixed(0) + '%', systemFractions),
       h('div', { className: 'pie-side' }, [legendRows(systemLegendRows(data))]),
     ]));
     box.appendChild(h('div', { className: 'chart-cap', text: t('mem.chartHint') }));
     const models = data.models > 0 ? modelSlicesFor(memoryRef) : [];
+    const modelTotal = models.reduce(function (sum, slice) { return sum + slice.value; }, 0);
+    const modelFractions = [];
+    if (models.length > 1 && modelTotal > 0) {
+      let acc = 0;
+      models.slice(0, -1).forEach(function (slice) {
+        acc += slice.value / modelTotal;
+        modelFractions.push(acc);
+      });
+      modelFractions.push(1);
+    }
     box.appendChild(h('div', { className: 'pie-wrap', style: 'margin-top:10px' }, [
       donut(models.length
         ? models.map(function (slice) { return { value: slice.value, color: slice.color, caption: slice.pct >= 6 ? slice.pct.toFixed(0) + '%' : '' }; })
-        : [{ value: 1, color: 'rgba(128,128,128,.35)', caption: '' }], bytes(data.models), t('mem.modelsTotal')),
+        : [{ value: 1, color: 'rgba(128,128,128,.35)', caption: '' }], bytes(data.models), t('mem.modelsTotal'), modelFractions),
       h('div', { className: 'pie-side' }, [models.length
         ? legendRows(modelLegendRows(models))
         : h('div', { className: 'muted small', text: t('mem.noModels') })]),
