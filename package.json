@@ -1,0 +1,309 @@
+{
+  "name": "completion-switcher",
+  "displayName": "AI Completion Switcher",
+  "description": "一键切换 GitHub Copilot、本地模型补全或关闭；自动扫描本地模型、随时切换补全模型、同步 Continue 上下文长度并可视化内存占用。",
+  "version": "0.2.0",
+  "publisher": "fghoxn",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Machine Learning"
+  ],
+  "keywords": [
+    "copilot",
+    "autocomplete",
+    "local-ai",
+    "mlx",
+    "continue",
+    "qwen",
+    "fim"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/fghoxn/ai-completion-switcher.git"
+  },
+  "bugs": {
+    "url": "https://github.com/fghoxn/ai-completion-switcher/issues"
+  },
+  "homepage": "https://github.com/fghoxn/ai-completion-switcher#readme",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js",
+  "scripts": {
+    "test": "node --test test/",
+    "lint": "node --check extension.js && node --check src/util.js && node --check src/models.js && node --check src/continueConfig.js && node --check src/service.js && node --check src/memory.js && node --check src/strings.js && node --check src/webview.js && node --check src/monitorPanel.js",
+    "package": "npx --yes @vscode/vsce package --no-dependencies",
+    "package:py": "python3 scripts/package_vsix.py"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "completionSwitcher.openPanel",
+        "title": "%cmd.openPanel%"
+      },
+      {
+        "command": "completionSwitcher.quickPick",
+        "title": "%cmd.quickPick%"
+      },
+      {
+        "command": "completionSwitcher.useCopilot",
+        "title": "%cmd.useCopilot%"
+      },
+      {
+        "command": "completionSwitcher.useLocal",
+        "title": "%cmd.useLocal%"
+      },
+      {
+        "command": "completionSwitcher.turnOff",
+        "title": "%cmd.turnOff%"
+      },
+      {
+        "command": "completionSwitcher.refresh",
+        "title": "%cmd.refresh%"
+      },
+      {
+        "command": "completionSwitcher.selectAutocompleteModel",
+        "title": "%cmd.selectAutocompleteModel%"
+      },
+      {
+        "command": "completionSwitcher.selectChatModel",
+        "title": "%cmd.selectChatModel%"
+      },
+      {
+        "command": "completionSwitcher.rescanModels",
+        "title": "%cmd.rescanModels%"
+      },
+      {
+        "command": "completionSwitcher.startServices",
+        "title": "%cmd.startServices%"
+      },
+      {
+        "command": "completionSwitcher.stopServices",
+        "title": "%cmd.stopServices%"
+      },
+      {
+        "command": "completionSwitcher.restartAutocomplete",
+        "title": "%cmd.restartAutocomplete%"
+      },
+      {
+        "command": "completionSwitcher.openMemoryPanel",
+        "title": "%cmd.openMemoryPanel%"
+      },
+      {
+        "command": "completionSwitcher.openLogs",
+        "title": "%cmd.openLogs%"
+      },
+      {
+        "command": "completionSwitcher.openContinueConfig",
+        "title": "%cmd.openContinueConfig%"
+      },
+      {
+        "command": "completionSwitcher.openSettings",
+        "title": "%cmd.openSettings%"
+      },
+      {
+        "command": "completionSwitcher.takeoverServices",
+        "title": "%cmd.takeoverServices%"
+      }
+    ],
+    "configuration": {
+      "title": "%cfg.title%",
+      "properties": {
+        "completionSwitcher.pythonPath": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "description": "%cfg.pythonPath%"
+        },
+        "completionSwitcher.service.mode": {
+          "type": "string",
+          "enum": [
+            "managed",
+            "external"
+          ],
+          "enumDescriptions": [
+            "%cfg.serviceMode.managed%",
+            "%cfg.serviceMode.external%"
+          ],
+          "default": "managed",
+          "scope": "machine",
+          "description": "%cfg.serviceMode%"
+        },
+        "completionSwitcher.service.startCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%cfg.startCommand%"
+        },
+        "completionSwitcher.service.stopCommand": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%cfg.stopCommand%"
+        },
+        "completionSwitcher.service.extraArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "scope": "machine",
+          "description": "%cfg.extraArgs%"
+        },
+        "completionSwitcher.autostartOnActivate": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "%cfg.autostart%"
+        },
+        "completionSwitcher.stopServicesOnLeave": {
+          "type": "boolean",
+          "default": false,
+          "scope": "window",
+          "description": "%cfg.stopOnLeave%"
+        },
+        "completionSwitcher.autocomplete.port": {
+          "type": "number",
+          "default": 1235,
+          "minimum": 1024,
+          "maximum": 65535,
+          "scope": "machine",
+          "description": "%cfg.acPort%"
+        },
+        "completionSwitcher.autocomplete.apiBase": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%cfg.acApiBase%"
+        },
+        "completionSwitcher.autocomplete.contextLength": {
+          "type": "number",
+          "default": 8192,
+          "minimum": 4096,
+          "maximum": 16384,
+          "scope": "window",
+          "description": "%cfg.acCtx%"
+        },
+        "completionSwitcher.chat.port": {
+          "type": "number",
+          "default": 1234,
+          "minimum": 1024,
+          "maximum": 65535,
+          "scope": "machine",
+          "description": "%cfg.chatPort%"
+        },
+        "completionSwitcher.chat.apiBase": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%cfg.chatApiBase%"
+        },
+        "completionSwitcher.chat.contextLength": {
+          "type": "number",
+          "default": 8192,
+          "minimum": 4096,
+          "maximum": 16384,
+          "scope": "window",
+          "description": "%cfg.chatCtx%"
+        },
+        "completionSwitcher.chat.autoStart": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "description": "%cfg.chatAutoStart%"
+        },
+        "completionSwitcher.modelRoots": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "~/models",
+            "~/.lmstudio/models",
+            "~/.cache/lm-studio/models",
+            "~/.cache/huggingface/hub"
+          ],
+          "scope": "machine",
+          "description": "%cfg.modelRoots%"
+        },
+        "completionSwitcher.continue.configPath": {
+          "type": "string",
+          "default": "~/.continue/config.yaml",
+          "scope": "machine",
+          "description": "%cfg.continuePath%"
+        },
+        "completionSwitcher.continue.syncOnSwitch": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "%cfg.continueSync%"
+        },
+        "completionSwitcher.continue.legacyCompletionsEndpoint": {
+          "type": "boolean",
+          "default": true,
+          "scope": "window",
+          "description": "%cfg.legacyEndpoint%"
+        },
+        "completionSwitcher.memory.sampleIntervalMs": {
+          "type": "number",
+          "default": 2000,
+          "minimum": 1000,
+          "maximum": 30000,
+          "scope": "window",
+          "description": "%cfg.memoryInterval%"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "completionSwitcher",
+          "title": "%container.title%",
+          "icon": "media/icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "completionSwitcher": [
+        {
+          "type": "webview",
+          "id": "completionSwitcher.view",
+          "name": "%view.name%",
+          "contextualTitle": "%container.title%"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "completionSwitcher.refresh",
+          "when": "view == completionSwitcher.view",
+          "group": "navigation@1",
+          "icon": "$(refresh)"
+        },
+        {
+          "command": "completionSwitcher.openMemoryPanel",
+          "when": "view == completionSwitcher.view",
+          "group": "navigation@2",
+          "icon": "$(dashboard)"
+        },
+        {
+          "command": "completionSwitcher.openSettings",
+          "when": "view == completionSwitcher.view",
+          "group": "navigation@3",
+          "icon": "$(gear)"
+        }
+      ]
+    }
+  },
+  "dependencies": {}
+}

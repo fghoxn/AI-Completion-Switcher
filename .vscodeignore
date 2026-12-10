@@ -1,0 +1,9 @@
+.vscode/**
+.git/**
+.github/**
+test/**
+scripts/**
+node_modules/**
+*.vsix
+*.map
+.DS_Store
