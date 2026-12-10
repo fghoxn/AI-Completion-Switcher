@@ -207,8 +207,13 @@ test('sidebar renders merged model/service cards with per-service switches', () 
   assert.strictEqual(switches[1].getAttribute('aria-checked'), 'false');
   const text = flattenText(byIdSafe(ids, 'modelsBody'));
   assert.ok(text.indexOf('补全服务') !== -1 && text.indexOf('对话服务') !== -1);
-  assert.ok(text.indexOf('（运行中）补全服务') !== -1, 'status sits leftmost, right before the service name');
-  assert.ok(text.indexOf('（未连接）对话服务') !== -1, 'stopped service shows not-connected status inline');
+  assert.ok(text.indexOf('补全服务运行中') !== -1, 'status pill follows the service name');
+  assert.ok(text.indexOf('对话服务未连接') !== -1, 'stopped service shows not-connected status');
+  assert.ok(text.indexOf('（运行中）') === -1, 'status text has no parentheses');
+  const pills = descendants(byIdSafe(ids, 'modelsBody'), (item) => item.className === 'status-pill');
+  assert.strictEqual(pills.length, 2, 'one status pill per card');
+  assert.ok(descendants(pills[0], (item) => item.className === 'dot ok').length === 1, 'healthy dot inside pill');
+  assert.ok(descendants(pills[1], (item) => item.className === 'dot').length === 1, 'idle dot inside pill');
   const restartButtons = descendants(byIdSafe(ids, 'modelsBody'), (item) => item.tagName === 'BUTTON' && (item.textContent || '').indexOf('重启') !== -1);
   assert.ok(restartButtons.length >= 2, 'restart button moved into the card header');
 

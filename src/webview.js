@@ -211,9 +211,11 @@ canvas.spark { width: 100%; height: 90px; display: block; }
 }
 .model-card:last-child { margin-bottom: 0; }
 .mc-head { display: flex; align-items: center; gap: 6px; }
-.mc-name { font-weight: 600; font-size: 12px; flex: 1 1 auto; }
+.mc-name { font-weight: 600; font-size: 12px; flex: 0 0 auto; }
+.mc-head .spacer { flex: 1 1 auto; }
 .mc-meta { color: var(--vscode-descriptionForeground); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.status-inline { font-size: 11px; color: var(--vscode-descriptionForeground); font-weight: 400; white-space: nowrap; }
+.status-pill { display: inline-flex; align-items: center; gap: 4px; border: 1px solid rgba(128,128,128,.5); border-radius: 999px; padding: 0 8px 0 6px; font-size: 10px; line-height: 16px; color: var(--vscode-descriptionForeground); white-space: nowrap; flex: 0 0 auto; }
+.status-pill .dot { width: 7px; height: 7px; }
 .mc-head .small.secondary { padding: 1px 6px; font-size: 10px; }
 .mc-actions { display: flex; gap: 6px; }
 
@@ -587,8 +589,13 @@ const SHARED_JS = `
       const roleLabel = role === 'autocomplete' ? t('svc.autocomplete') : t('svc.chat');
       const head = h('div', { className: 'mc-head' });
       const inlineStatus = status.healthy ? t('status.running') : status.pid ? t('status.loading') : t('status.offline');
-      head.appendChild(h('span', { className: 'status-inline', text: '\uff08' + inlineStatus + '\uff09' }));
+      const dotClass = status.healthy ? 'dot ok' : status.pid ? 'dot warn' : 'dot';
       head.appendChild(h('span', { className: 'mc-name', text: roleLabel }));
+      head.appendChild(h('span', { className: 'status-pill' }, [
+        h('span', { className: dotClass }),
+        h('span', { text: inlineStatus }),
+      ]));
+      head.appendChild(h('span', { className: 'spacer' }));
       const restart = h('button', { className: 'small secondary', text: t('btn.restart') });
       restart.disabled = Boolean(state.busy);
       restart.addEventListener('click', function () { action('restart', { role: role }); });
