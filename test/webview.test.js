@@ -250,7 +250,7 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   assert.ok(colors.indexOf('#658ae4') !== -1, 'VS Code body block is #658AE4');
   assert.ok(colors.indexOf('#28314e') !== -1, 'local models overlay #28314E');
   assert.ok(colors.indexOf('#800020') !== -1, 'other apps block is burgundy #800020');
-  assert.ok(colors.some((color) => color.indexOf('editor-background') !== -1), 'free block matches the background');
+  assert.ok(colors.some((color) => color.indexOf('rgba(128,128,128,.35)') !== -1), 'free block uses the grey shown when completion is off');
   assert.ok(text.indexOf('VS Code') < text.indexOf('其他应用'), 'other apps moved right of VS Code');
   assert.ok(text.indexOf('本地模型占用') < text.indexOf('其他应用'), 'models overlay sits inside the VS Code block');
   assert.ok(text.indexOf('其他应用') < text.indexOf('可用内存'), 'free block stays last');

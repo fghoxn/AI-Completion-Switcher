@@ -345,7 +345,7 @@ const SHARED_JS = `
     other: '#800020',
     autocomplete: '#f6c12c',
     chat: '#063c85',
-    free: 'var(--vscode-editor-background, #1e1e1e)',
+    free: 'rgba(128,128,128,.35)',
   };
 
   let memoryScheme = 'bars';
