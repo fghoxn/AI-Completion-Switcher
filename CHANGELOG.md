@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 — 2026-12-10
+
+切到「云端」或「关闭」后内存仍不释放的问题：
+
+- **切换离开本地模式时默认停止服务**：`completionSwitcher.stopServicesOnLeave` 默认改为 `true`，云端/关闭两种模式都会停止托管服务并卸载旧 launchd agent，同时清理占用端口的残留 `mlx_lm server` 进程。
+- **修复旧 launchd agent 卸载检测**：此前端口匹配用空白/等号作边界，XML plist 里 `<string>1235</string>` 永远匹配不到，导致 `KeepAlive` 的旧服务无法 bootout、反复重启并与插件新服务抢端口（`Address already in use`）。现在同时识别 `>`、`<`、引号边界。
+- **启动时静默清理残留**：非本地模式激活插件时，后台停止残留服务，不再让上一会话（或旧 launchd agent）常驻占用内存。
+- **内存读数修正**：`footprint` 输出的标题行是 `Footprint: 1996 MB`，旧解析只认 `phys_footprint:`，失败后退回 `ps rss`（对 Metal 统一内存严重低估，实测 2 GB 显示 26 MB）。现在正确解析 footprint。
+- **面板不再显示过期数值**：切走本地模式后立即重新采样一次，并用「本地补全服务已停止，模型内存已释放」替换旧的占用数字。
+
 ## 0.2.1 — 2026-12-10
 
 两个侧边栏交互 bug：

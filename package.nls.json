@@ -25,7 +25,7 @@
   "cfg.stopCommand": "Shell command used to stop services in external mode. Placeholders: `${role}`, `${model}`, `${port}`, `${python}`.",
   "cfg.extraArgs": "Extra arguments appended to the mlx_lm server command, for example \"--max-tokens\", \"2048\".",
   "cfg.autostart": "Automatically start local services when the extension activates while in local mode.",
-  "cfg.stopOnLeave": "Stop local services when switching to Copilot or Off. Frees memory, but the next local switch takes longer.",
+  "cfg.stopOnLeave": "Stop local services when switching to Copilot or Off (default: on) and also clean leftovers on startup. Frees memory; the next local switch takes longer.",
   "cfg.acPort": "Port of the local completion server (used for health checks and the Continue apiBase).",
   "cfg.acApiBase": "Custom OpenAI-compatible base URL for completion (for example an externally hosted llama.cpp server). Leave empty to use `http://127.0.0.1:<port>/v1`.",
   "cfg.acCtx": "Context length written to the Continue autocomplete model (4096-16384 tokens).",

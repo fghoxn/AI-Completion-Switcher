@@ -462,15 +462,22 @@ const SHARED_JS = `
   function renderMemory() {
     const memory = state.memory || {};
     const system = memory.system || {};
-    const footprint = memory.totalFootprintBytes || 0;
-    const percent = memory.percentOfSystem || 0;
+    const services = state.services || {};
+    const running = Boolean(
+      (services.autocomplete || {}).healthy || (services.chat || {}).healthy,
+    );
+    const stopped = state.mode !== 'local' && !running;
+    const footprint = stopped ? 0 : memory.totalFootprintBytes || 0;
+    const percent = stopped ? 0 : memory.percentOfSystem || 0;
     const big = $('memBig');
     const sub = $('memSub');
     const modelBar = $('memBar');
     const systemBar = $('memSystemBar');
     if (big) big.textContent = bytes(footprint);
     if (sub) {
-      sub.textContent = t('mem.localModel') + ' · ' + percent.toFixed(1) + '% / ' + bytes(system.totalBytes || 0);
+      sub.textContent = stopped
+        ? t('mem.stopped')
+        : t('mem.localModel') + ' · ' + percent.toFixed(1) + '% / ' + bytes(system.totalBytes || 0);
     }
     if (modelBar) {
       modelBar.style.width = pct(percent) + '%';

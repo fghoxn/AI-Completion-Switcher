@@ -121,7 +121,11 @@ function readProcessFootprint(pid) {
   if (process.platform === 'darwin') {
     const result = util.runCommand('footprint', ['-p', String(pid)], { timeout: 6000 });
     if (result.ok) {
-      const match = /phys_footprint:\s*([\d.]+\s*(?:KB|MB|GB|B))/i.exec(result.stdout);
+      // `footprint` prints "Footprint: 1996 MB" in the header; the detailed
+      // dump also carries a "phys_footprint:" line on some macOS versions.
+      const match =
+        /phys_footprint:\s*([\d.]+\s*(?:KB|MB|GB|B))/i.exec(result.stdout) ||
+        /\bFootprint:\s*([\d.]+\s*(?:KB|MB|GB|B))/i.exec(result.stdout);
       if (match) {
         return parseSizeToBytes(match[1]);
       }

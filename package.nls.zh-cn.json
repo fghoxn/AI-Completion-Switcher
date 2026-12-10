@@ -25,7 +25,7 @@
   "cfg.stopCommand": "external 模式下停止服务的 shell 命令。可用占位符：`${role}`、`${model}`、`${port}`、`${python}`。",
   "cfg.extraArgs": "追加到 mlx_lm server 命令的额外参数，例如 `--max-tokens`, `2048`。",
   "cfg.autostart": "本地模式激活插件时自动启动本地服务。",
-  "cfg.stopOnLeave": "切换到 Copilot 或关闭模式时停止本地服务。可释放内存，但下次切换到本地会更慢。",
+  "cfg.stopOnLeave": "切换到 Copilot 或关闭模式时停止本地服务（默认开启），并在启动时清理残留进程。可释放内存，但下次切换到本地会更慢。",
   "cfg.acPort": "本地补全服务端口（用于健康检查和 Continue 的 apiBase）。",
   "cfg.acApiBase": "补全服务的自定义 OpenAI 兼容地址（例如外部 llama.cpp 服务）。留空则使用 `http://127.0.0.1:<端口>/v1`。",
   "cfg.acCtx": "写入 Continue 补全模型的上下文长度（4096-16384 tokens）。",

@@ -13,7 +13,7 @@
 ## 快速开始
 
 1. 安装扩展（二选一）：
-   - `code --install-extension ai-completion-switcher-0.2.1.vsix`
+   - `code --install-extension ai-completion-switcher-0.2.2.vsix`
    - 或把仓库复制到任意机器的 VS Code 扩展目录（见「开发与安装」）。
 2. 打开侧边栏 **AI 补全**（活动栏最后一个图标）或命令面板执行 `AI 补全: 打开选择面板`。
 3. 三种模式：
@@ -123,7 +123,7 @@
 | `completionSwitcher.service.stopCommand` | 空 | external 模式停止命令 |
 | `completionSwitcher.service.extraArgs` | `[]` | 追加给 `mlx_lm server` 的参数 |
 | `completionSwitcher.autostartOnActivate` | `true` | 本地模式下激活即启动服务 |
-| `completionSwitcher.stopServicesOnLeave` | `false` | 切走时停服务释放内存 |
+| `completionSwitcher.stopServicesOnLeave` | `true` | 切到云端/关闭时停服务并释放模型内存 |
 | `completionSwitcher.autocomplete.port` | `1235` | 补全端口 |
 | `completionSwitcher.chat.port` | `1234` | 聊天端口 |
 | `completionSwitcher.autocomplete.apiBase` | 空 | 自定义补全端点；空 = `http://127.0.0.1:1235/v1` |
@@ -165,7 +165,7 @@ node --test test/*.test.js
 python3 scripts/package_vsix.py
 
 # 安装/更新本机
-code --install-extension ../ai-completion-switcher-0.2.1.vsix --force
+code --install-extension ../ai-completion-switcher-0.2.2.vsix --force
 ```
 
 如果机器上没有全局 `node`（例如只装了 VS Code / DeepSeek Harness 自带运行时），把 `node` 换成任意 Node ≥ 22 的绝对路径即可；打包脚本不依赖 node。
@@ -190,7 +190,7 @@ scripts/package_vsix.py  无 npm 依赖的 vsix 打包器
 git clone <你的仓库地址>
 pip install -U mlx-lm            # 或 python -m venv + pip install
 python3 scripts/package_vsix.py  # 生成 vsix
-code --install-extension ../ai-completion-switcher-0.2.1.vsix --force
+code --install-extension ../ai-completion-switcher-0.2.2.vsix --force
 ```
 
 所有机器相关的东西（Python 路径、端口、模型目录、Continue 路径、启动命令）都在设置里，仓库本身不含任何绝对路径。
@@ -198,9 +198,9 @@ code --install-extension ../ai-completion-switcher-0.2.1.vsix --force
 发布到 GitHub Marketplace（可选）：
 
 ```bash
-git init && git add -A && git commit -m "release: v0.2.1"
+git init && git add -A && git commit -m "release: v0.2.2"
 git remote add origin git@github.com:<你>/ai-completion-switcher.git && git push -u origin main
-# 装好 node 后：npx @vscode/vsce publish --packagePath ../ai-completion-switcher-0.2.1.vsix
+# 装好 node 后：npx @vscode/vsce publish --packagePath ../ai-completion-switcher-0.2.2.vsix
 ```
 
 ## 升级说明（v0.1.0 → v0.2.0）

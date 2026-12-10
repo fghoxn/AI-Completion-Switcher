@@ -97,6 +97,7 @@ class Controller {
     };
     this.services = null;
     this.servicesAt = 0;
+    this.memoryOverride = null;
     this.busy = null;
     this.busyText = '';
     this.messageSeq = 0;
@@ -185,6 +186,8 @@ class Controller {
 
     if (this.mode === 'local') {
       this.activateLocalServices();
+    } else {
+      this.cleanupOnActivate();
     }
   }
 
@@ -200,6 +203,27 @@ class Controller {
       }
     }
     this.disposables = [];
+  }
+
+  async cleanupOnActivate() {
+    const config = this.getConfig();
+    if (config.stopServicesOnLeave === false || config.serviceMode === 'external') {
+      return;
+    }
+    // A previous session (or a legacy launchd agent) may have left model
+    // servers running while the editor sits in cloud/off mode, pinning RAM.
+    // Clean them up in the background so activation stays fast.
+    setTimeout(() => {
+      this.manager
+        .stopAll()
+        .then(async () => {
+          this.services = null;
+          this.servicesPromise = null;
+          this.memoryOverride = await this.sampler.sample().catch(() => null);
+          await this.pushState();
+        })
+        .catch((error) => this.log(`启动清理失败：${error.message}`));
+    }, 1500);
   }
 
   async activateLocalServices() {
@@ -251,7 +275,7 @@ class Controller {
       startCommand: config.get('service.startCommand', '') || '',
       stopCommand: config.get('service.stopCommand', '') || '',
       autostartOnActivate: config.get('autostartOnActivate', true),
-      stopServicesOnLeave: config.get('stopServicesOnLeave', false),
+      stopServicesOnLeave: config.get('stopServicesOnLeave', true),
       ports,
       apiBases,
       context,
@@ -386,7 +410,7 @@ class Controller {
     const services = options.skipStatus && this.services
       ? this.services
       : await this.getServices();
-    let sample = options.memoryOverride || null;
+    let sample = options.memoryOverride || this.memoryOverride || null;
     if (!sample && this.sampler) {
       sample = this.sampler.lastSample || (await this.sampler.sample().catch(() => null));
     }
@@ -662,6 +686,7 @@ class Controller {
       throw new Error(`unknown mode: ${mode}`);
     }
     const config = this.getConfig();
+    const previous = this.mode;
     this.mode = mode;
     await this.context.globalState.update(MODE_KEY, mode);
     await this.updateSetting('editor', 'inlineSuggest.enabled', mode !== 'off');
@@ -670,7 +695,6 @@ class Controller {
       const installed = await this.setCopilotEnabled(true);
       this.copilotDetected = installed;
       await this.setContinueAutocomplete(false);
-      this.stopSampler();
       if (!installed) {
         this.setMessage(t('msg.copilotMissing'), 'warn');
       }
@@ -684,10 +708,26 @@ class Controller {
     } else {
       await this.setCopilotEnabled(false);
       await this.setContinueAutocomplete(false);
+    }
+
+    if (mode !== 'local') {
+      // Cloud/off means the local stack is not needed any more: free the RAM
+      // instead of leaving model servers alive in the background.
       this.stopSampler();
-      if (config.stopServicesOnLeave) {
-        await this.manager.stopAll();
+      if (config.stopServicesOnLeave !== false) {
+        try {
+          await this.manager.stopAll();
+        } catch (error) {
+          this.log(`停止本地服务失败：${error.message}`);
+        }
+        this.services = null;
+        this.servicesPromise = null;
+        // One fresh sample after stopping so the panel shows the real (≈0)
+        // footprint instead of the last local value.
+        this.memoryOverride = await this.sampler.sample().catch(() => null);
       }
+    } else if (previous !== 'local') {
+      this.memoryOverride = null;
     }
 
     this.updateStatusBar();

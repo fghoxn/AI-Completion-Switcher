@@ -116,7 +116,9 @@ class ServiceManager {
     }
     const dirs = [path.join(os.homedir(), 'Library', 'LaunchAgents'), '/Library/LaunchAgents'];
     const agents = [];
-    const portPattern = new RegExp(`(^|[\\s=:])${port}($|[\\s;])`);
+    // Plists are XML: "<string>1235</string>" — accept `>`, `<` and quotes as
+    // boundaries so both shell snippets and plist values match.
+    const portPattern = new RegExp(`(?:^|[\\s=:>"'])${port}(?:$|[\\s;<"'])`);
     for (const dir of dirs) {
       if (!util.isDir(dir)) {
         continue;
@@ -180,6 +182,62 @@ class ServiceManager {
       killed = await util.killProcess(pid, 5000);
     }
     return { unloaded, killed, stillListening: await this.health(role) };
+  }
+
+  /** Wait until nothing listens on `port` (a stopped server may take a moment). */
+  async waitPortFree(port, timeoutMs = 8000) {
+    const deadline = Date.now() + timeoutMs;
+    while (Date.now() < deadline) {
+      const pid = await this.findListeningPid(port);
+      if (!pid) {
+        return true;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    return false;
+  }
+
+  /**
+   * Kill every `mlx_lm server` process whose `--port` is one of ours, including
+   * ones that no longer listen (crash loops, orphans from earlier sessions).
+   * Skipped in external mode, where the user owns the servers.
+   */
+  async killStrayServers() {
+    const config = this.getConfig();
+    if (config.serviceMode === 'external') {
+      return [];
+    }
+    const result = util.runCommand('ps', ['-Ao', 'pid=,command='], { timeout: 8000 });
+    if (!result.ok) {
+      return [];
+    }
+    const ports = new Set([String(config.ports.autocomplete), String(config.ports.chat)]);
+    const killed = [];
+    for (const line of String(result.stdout || '').split('\n')) {
+      const match = /^\s*(\d+)\s+(.*)$/.exec(line);
+      if (!match) {
+        continue;
+      }
+      const pid = Number(match[1]);
+      const command = match[2];
+      if (pid === process.pid || pid <= 1) {
+        continue;
+      }
+      if (!/mlx_lm\s+server/.test(command)) {
+        continue;
+      }
+      const portMatch = /--port[\s=]+(\d+)/.exec(command);
+      if (!portMatch || !ports.has(portMatch[1])) {
+        continue;
+      }
+      if (!util.isProcessAlive(pid)) {
+        continue;
+      }
+      const ok = await util.killProcess(pid, 4000);
+      this.log(`清理残留 mlx 服务 pid ${pid}（端口 ${portMatch[1]}）→ ${ok ? '成功' : '失败'}`);
+      killed.push({ pid, port: Number(portMatch[1]), ok });
+    }
+    return killed;
   }
 
   // -- lifecycle -----------------------------------------------------------
@@ -298,6 +356,24 @@ class ServiceManager {
         state = this.readState();
       }
 
+      // A leftover process may still hold the port (crash loop, orphan, or a
+      // launchd agent whose unload failed). Free it before spawning.
+      const occupied = await this.findListeningPid(config.ports[role]);
+      if (occupied) {
+        this.log(`${role}: 端口 ${config.ports[role]} 被 pid ${occupied} 占用，先停止`);
+        await this.unloadLegacy(role);
+        const again = await this.findListeningPid(config.ports[role]);
+        if (again) {
+          await util.killProcess(again, 5000);
+        }
+      }
+      if (!(await this.waitPortFree(config.ports[role], 8000))) {
+        await this.killStrayServers();
+        if (!(await this.waitPortFree(config.ports[role], 3000))) {
+          throw new Error(`${role} 端口 ${config.ports[role]} 仍被占用，请检查是否有其他服务。`);
+        }
+      }
+
       const command = this.buildStartCommand(role, modelPath);
       const logFile = this.logFileFor(role);
       this.log(
@@ -365,6 +441,9 @@ class ServiceManager {
     for (const role of ['autocomplete', 'chat']) {
       result[role] = await this.stopRole(role);
     }
+    // Remove leftovers that are not tracked any more (failed spawns, orphans,
+    // or processes whose launchd agent could not be unloaded).
+    result.strays = await this.killStrayServers();
     return result;
   }
 
