@@ -214,6 +214,7 @@ canvas.spark { width: 100%; height: 90px; display: block; }
 .mc-name { font-weight: 600; font-size: 12px; flex: 1 1 auto; }
 .mc-meta { color: var(--vscode-descriptionForeground); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status-inline { font-size: 11px; color: var(--vscode-descriptionForeground); font-weight: 400; white-space: nowrap; }
+.mc-head .small.secondary { padding: 1px 6px; font-size: 10px; }
 .mc-actions { display: flex; gap: 6px; }
 
 /* toggle switch */
@@ -336,10 +337,9 @@ const SHARED_JS = `
 
   // ---- memory charts -------------------------------------------------------
   const SLICE_COLORS = {
-    models: '#a371f7',
-    vscode: '#58a6ff',
-    firmware: '#d29922',
-    other: '#6e7681',
+    models: '#4d6bfe',
+    vscode: '#87ceeb',
+    other: '#e3b341',
     autocomplete: '#3fb950',
     chat: '#d29922',
     free: '#3b4048',
@@ -450,8 +450,8 @@ const SHARED_JS = `
       ? 0
       : (Number(breakdown.modelsBytes) || Number(memory && memory.totalFootprintBytes) || 0);
     const vscodeBody = Number(breakdown.vscodeBytes) || 0;
-    const firmware = Math.max(0, Number(breakdown.firmwareBytes) || 0);
-    const other = Math.max(0, used - models - vscodeBody - firmware);
+    // The firmware board was removed in 0.2.5; its share is folded into "other apps".
+    const other = Math.max(0, used - models - vscodeBody);
     const free = Math.max(0, total - used);
     const pct = function (value) { return pctOf(value, total); };
     return {
@@ -460,14 +460,12 @@ const SHARED_JS = `
       free: free,
       models: models,
       vscodeBody: vscodeBody,
-      firmware: firmware,
       other: other,
       usedPct: pct(used),
       freePct: pct(free),
       modelsPct: pct(models),
       vscodePct: pct(vscodeBody + models),
       vscodeBodyPct: pct(vscodeBody),
-      firmwarePct: pct(firmware),
       otherPct: pct(other),
     };
   }
@@ -480,7 +478,6 @@ const SHARED_JS = `
     };
     return [
       fmt(t('mem.otherApps'), SLICE_COLORS.other, data.other),
-      fmt(t('mem.firmware'), SLICE_COLORS.firmware, data.firmware),
       fmt(t('mem.vscode'), SLICE_COLORS.vscode, data.vscodeBody + data.models),
       fmt(t('mem.vscodeBody'), SLICE_COLORS.vscode, data.vscodeBody, true),
       fmt(t('mem.vscodeModels'), SLICE_COLORS.models, data.models, true),
@@ -496,7 +493,6 @@ const SHARED_JS = `
     ]));
     box.appendChild(stackBar([
       { value: data.other, color: SLICE_COLORS.other },
-      { value: data.firmware, color: SLICE_COLORS.firmware },
       { value: data.vscodeBody, color: SLICE_COLORS.vscode },
       { value: data.models, color: SLICE_COLORS.models },
       { value: data.free, color: SLICE_COLORS.free },
@@ -511,7 +507,6 @@ const SHARED_JS = `
     const caption = function (ratio) { return ratio >= 6 ? ratio.toFixed(0) + '%' : ''; };
     const slices = [
       { value: data.other, color: SLICE_COLORS.other, caption: caption(data.otherPct) },
-      { value: data.firmware, color: SLICE_COLORS.firmware, caption: caption(data.firmwarePct) },
       { value: data.vscodeBody, color: SLICE_COLORS.vscode, caption: caption(data.vscodeBodyPct) },
       { value: data.models, color: SLICE_COLORS.models, caption: caption(data.modelsPct) },
       { value: data.free, color: SLICE_COLORS.free, caption: caption(data.freePct) },
@@ -591,10 +586,13 @@ const SHARED_JS = `
 
       const roleLabel = role === 'autocomplete' ? t('svc.autocomplete') : t('svc.chat');
       const head = h('div', { className: 'mc-head' });
-      head.appendChild(h('span', { className: status.healthy ? 'dot ok' : status.pid ? 'dot warn' : 'dot' }));
-      head.appendChild(h('span', { className: 'mc-name', text: roleLabel }));
       const inlineStatus = status.healthy ? t('status.running') : status.pid ? t('status.loading') : t('status.offline');
       head.appendChild(h('span', { className: 'status-inline', text: '\uff08' + inlineStatus + '\uff09' }));
+      head.appendChild(h('span', { className: 'mc-name', text: roleLabel }));
+      const restart = h('button', { className: 'small secondary', text: t('btn.restart') });
+      restart.disabled = Boolean(state.busy);
+      restart.addEventListener('click', function () { action('restart', { role: role }); });
+      head.appendChild(restart);
       const toggle = h('button', { className: 'switch', 'aria-checked': status.healthy ? 'true' : 'false', role: 'switch' });
       toggle.type = 'button';
       toggle.setAttribute('aria-label', (status.healthy ? t('btn.stop') : t('btn.start')) + ' ' + roleLabel);
@@ -624,12 +622,6 @@ const SHARED_JS = `
       field.appendChild(buildSelect(role, selected));
       card.appendChild(field);
 
-      const actions = h('div', { className: 'mc-actions' });
-      const restart = h('button', { className: 'small secondary', text: t('btn.restart') });
-      restart.disabled = Boolean(state.busy);
-      restart.addEventListener('click', function () { action('restart', { role: role }); });
-      actions.appendChild(restart);
-      card.appendChild(actions);
       container.appendChild(card);
     }
     const scanInfo = $('scanInfo');

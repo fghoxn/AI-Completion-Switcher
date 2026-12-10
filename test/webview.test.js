@@ -207,8 +207,10 @@ test('sidebar renders merged model/service cards with per-service switches', () 
   assert.strictEqual(switches[1].getAttribute('aria-checked'), 'false');
   const text = flattenText(byIdSafe(ids, 'modelsBody'));
   assert.ok(text.indexOf('补全服务') !== -1 && text.indexOf('对话服务') !== -1);
-  assert.ok(text.indexOf('（运行中）') !== -1, 'healthy status shown inline');
-  assert.ok(text.indexOf('（未连接）') !== -1, 'stopped service shows not-connected status');
+  assert.ok(text.indexOf('（运行中）补全服务') !== -1, 'status sits leftmost, right before the service name');
+  assert.ok(text.indexOf('（未连接）对话服务') !== -1, 'stopped service shows not-connected status inline');
+  const restartButtons = descendants(byIdSafe(ids, 'modelsBody'), (item) => item.tagName === 'BUTTON' && (item.textContent || '').indexOf('重启') !== -1);
+  assert.ok(restartButtons.length >= 2, 'restart button moved into the card header');
 
   // Toggling the stopped chat service asks the extension to start it.
   switches[1].click();
@@ -226,18 +228,23 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   const memoryBody = byIdSafe(ids, 'memoryBody');
   let text = flattenText(memoryBody);
   assert.ok(text.indexOf('系统已用') !== -1);
-  // Percentages are relative to the system total (16 GB), not to used memory.
+  // Percentages are relative to the system total (16 GB); the firmware board is gone,
+  // its share is folded into "other apps" (5 GB = 4 GB other + 1 GB firmware).
+  assert.ok(text.indexOf('系统固件') === -1, 'firmware board removed');
   assert.ok(text.indexOf('其他应用') !== -1);
-  assert.ok(text.indexOf('系统固件') !== -1);
   assert.ok(text.indexOf('VS Code') !== -1);
   assert.ok(text.indexOf('本体组件占用') !== -1);
   assert.ok(text.indexOf('本地模型占用') !== -1);
   assert.ok(text.indexOf('可用内存') !== -1);
-  assert.ok(text.indexOf('25.0% · 4.00 GB') !== -1, 'other apps = 4/16');
-  assert.ok(text.indexOf('31.3% · 5.00 GB') !== -1, 'VS Code total = 5/16');
+  assert.strictEqual(text.split('31.3% · 5.00 GB').length - 1, 2, 'other apps and VS Code total = 5/16');
   assert.ok(text.indexOf('18.8% · 3.00 GB') !== -1, 'VS Code body = 3/16');
   assert.ok(text.indexOf('12.5% · 2.00 GB') !== -1, 'local models = 2/16');
   assert.ok(text.indexOf('37.5% · 6.00 GB') !== -1, 'free = 6/16');
+  const chips = descendants(memoryBody, (item) => item.className === 'chip');
+  const colors = chips.map((chip) => chip.style.background);
+  assert.ok(colors.indexOf('#e3b341') !== -1, 'other apps are yellow');
+  assert.ok(colors.indexOf('#87ceeb') !== -1, 'VS Code is skyblue');
+  assert.ok(colors.indexOf('#4d6bfe') !== -1, 'local models use deepseek blue');
   const stackBars = descendants(memoryBody, (item) => item.className.indexOf('stackbar') !== -1);
   assert.strictEqual(stackBars.length, 1, 'single full-memory stacked bar');
 
