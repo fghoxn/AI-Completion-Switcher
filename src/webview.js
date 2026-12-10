@@ -340,11 +340,11 @@ const SHARED_JS = `
   // ---- memory charts -------------------------------------------------------
   const SLICE_COLORS = {
     models: '#4d6bfe',
-    vscode: '#87ceeb',
-    other: '#e3b341',
+    vscode: '#a1feef',
+    other: '#658ae4',
     autocomplete: '#f6c12c',
     chat: '#063c85',
-    free: '#3b4048',
+    free: '#28314e',
   };
 
   let memoryScheme = 'bars';
@@ -479,10 +479,10 @@ const SHARED_JS = `
       return { label: label, color: color, sub: Boolean(sub), val: ratio.toFixed(1) + '% · ' + bytes(value) };
     };
     return [
-      fmt(t('mem.otherApps'), SLICE_COLORS.other, data.other),
       fmt(t('mem.vscode'), SLICE_COLORS.vscode, data.vscodeBody + data.models),
       fmt(t('mem.vscodeBody'), SLICE_COLORS.vscode, data.vscodeBody, true),
       fmt(t('mem.vscodeModels'), SLICE_COLORS.models, data.models, true),
+      fmt(t('mem.otherApps'), SLICE_COLORS.other, data.other),
       fmt(t('mem.free'), SLICE_COLORS.free, data.free),
     ];
   }
@@ -519,9 +519,8 @@ const SHARED_JS = `
       h('span', { text: bytes(data.used) + ' / ' + bytes(data.total) + ' (' + data.usedPct.toFixed(0) + '%)' }),
     ]));
     box.appendChild(stackBar([
+      { value: data.vscodeBody + data.models, color: SLICE_COLORS.vscode },
       { value: data.other, color: SLICE_COLORS.other },
-      { value: data.vscodeBody, color: SLICE_COLORS.vscode },
-      { value: data.models, color: SLICE_COLORS.models },
       { value: data.free, color: SLICE_COLORS.free },
     ]));
     box.appendChild(legendRows(systemLegendRows(data)));
@@ -544,9 +543,8 @@ const SHARED_JS = `
     const box = h('div');
     const caption = function (ratio) { return ratio >= 6 ? ratio.toFixed(0) + '%' : ''; };
     const slices = [
+      { value: data.vscodeBody + data.models, color: SLICE_COLORS.vscode, caption: caption(data.vscodeBodyPct + data.modelsPct) },
       { value: data.other, color: SLICE_COLORS.other, caption: caption(data.otherPct) },
-      { value: data.vscodeBody, color: SLICE_COLORS.vscode, caption: caption(data.vscodeBodyPct) },
-      { value: data.models, color: SLICE_COLORS.models, caption: caption(data.modelsPct) },
       { value: data.free, color: SLICE_COLORS.free, caption: caption(data.freePct) },
     ];
     box.appendChild(h('div', { className: 'pie-wrap' }, [

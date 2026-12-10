@@ -14,7 +14,7 @@
 ## 快速开始
 
 1. 安装扩展（二选一）：
-   - `code --install-extension ai-completion-switcher-0.2.7.vsix`
+   - `code --install-extension ai-completion-switcher-0.2.8.vsix`
    - 或把仓库复制到任意机器的 VS Code 扩展目录（见「开发与安装」）。
 2. 打开侧边栏 **AI 补全**（活动栏最后一个图标）或命令面板执行 `AI 补全: 打开选择面板`。
 3. 三种模式：
@@ -169,7 +169,7 @@ node --test test/*.test.js
 python3 scripts/package_vsix.py
 
 # 安装/更新本机
-code --install-extension ../ai-completion-switcher-0.2.7.vsix --force
+code --install-extension ../ai-completion-switcher-0.2.8.vsix --force
 ```
 
 如果机器上没有全局 `node`（例如只装了 VS Code / DeepSeek Harness 自带运行时），把 `node` 换成任意 Node ≥ 22 的绝对路径即可；打包脚本不依赖 node。
@@ -194,7 +194,7 @@ scripts/package_vsix.py  无 npm 依赖的 vsix 打包器
 git clone <你的仓库地址>
 pip install -U mlx-lm            # 或 python -m venv + pip install
 python3 scripts/package_vsix.py  # 生成 vsix
-code --install-extension ../ai-completion-switcher-0.2.7.vsix --force
+code --install-extension ../ai-completion-switcher-0.2.8.vsix --force
 ```
 
 所有机器相关的东西（Python 路径、端口、模型目录、Continue 路径、启动命令）都在设置里，仓库本身不含任何绝对路径。

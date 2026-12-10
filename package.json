@@ -2,7 +2,7 @@
   "name": "completion-switcher",
   "displayName": "AI Completion Switcher",
   "description": "一键切换 GitHub Copilot、本地模型补全或关闭；自动扫描本地模型、随时切换补全模型、同步 Continue 上下文长度并可视化内存占用。",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "publisher": "fghoxn",
   "license": "MIT",
   "engines": {
