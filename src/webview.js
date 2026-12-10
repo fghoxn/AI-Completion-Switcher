@@ -341,8 +341,8 @@ const SHARED_JS = `
   // ---- memory charts -------------------------------------------------------
   const SLICE_COLORS = {
     models: '#28314e',
-    vscode: '#a1feef',
-    other: '#658ae4',
+    vscode: '#658ae4',
+    other: '#a1feef',
     autocomplete: '#f6c12c',
     chat: '#063c85',
     free: 'var(--vscode-editor-background, #1e1e1e)',

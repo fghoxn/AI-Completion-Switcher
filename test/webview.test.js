@@ -247,9 +247,9 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   assert.ok(text.indexOf('37.5% · 6.00 GB') !== -1, 'free = 6/16');
   const chips = descendants(memoryBody, (item) => item.className === 'chip');
   const colors = chips.map((chip) => chip.style.background);
-  assert.ok(colors.indexOf('#a1feef') !== -1, 'VS Code body block is #A1FEEF');
+  assert.ok(colors.indexOf('#658ae4') !== -1, 'VS Code body block is #658AE4');
   assert.ok(colors.indexOf('#28314e') !== -1, 'local models overlay #28314E');
-  assert.ok(colors.indexOf('#658ae4') !== -1, 'other apps block is #658AE4');
+  assert.ok(colors.indexOf('#a1feef') !== -1, 'other apps block is #A1FEEF');
   assert.ok(colors.some((color) => color.indexOf('editor-background') !== -1), 'free block matches the background');
   assert.ok(text.indexOf('VS Code') < text.indexOf('其他应用'), 'other apps moved right of VS Code');
   assert.ok(text.indexOf('本地模型占用') < text.indexOf('其他应用'), 'models overlay sits inside the VS Code block');
