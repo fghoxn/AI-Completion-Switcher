@@ -207,10 +207,12 @@ async function main() {
   await provider.resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) }, { subscriptions: [] }, {});
   assert.ok(webview.html.includes('云端'), 'sidebar HTML rendered');
   assert.ok(webview.html.includes('Content-Security-Policy'), 'sidebar has CSP');
-  assert.ok(webview.html.includes('本地模型与服务'), 'merged models & services section rendered');
+  assert.ok(webview.html.includes('本地模型&服务状态'), 'merged models & services section rendered');
   assert.ok(webview.html.includes('memoryBody'), 'memory chart container rendered');
   assert.ok(webview.html.includes('data-scheme="pie"'), 'memory scheme toggle rendered');
   assert.ok(webview.html.includes('memoryPieView'), 'pie chart renderer present');
+  assert.ok(webview.html.includes('本体组件占用') && webview.html.includes('可用内存'), 'memory legend has VS Code body + free');
+  assert.ok(webview.html.includes('status-inline'), 'inline service status rendered');
   assert.ok(webview.html.includes('computeMemorySlices'), 'memory breakdown renderer present');
   assert.ok(webview.html.includes('class="switch"') === false, 'switch DOM is rendered by JS, not static HTML');
 

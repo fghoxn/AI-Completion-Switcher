@@ -19,14 +19,14 @@ const I18N = {
     'model.recommended': '推荐', 'model.none': '（未选择）',
     'model.noModels': '没有可用模型',
     'btn.start': '启动服务', 'btn.stop': '停止服务', 'btn.restart': '重启',
-    'status.running': '运行中', 'status.starting': '启动中…', 'status.stopped': '未运行',
+    'status.running': '运行中', 'status.loading': '加载中', 'status.offline': '未连接',
     'ctx.autocomplete': '补全上下文', 'ctx.chat': '对话上下文', 'ctx.apply': '应用',
     'config.invalidCtx': '请输入 {0}-{1}',
     'mem.systemUsedShort': '系统已用', 'mem.otherApps': '其他应用',
     'mem.firmware': '系统固件', 'mem.vscode': 'VS Code',
-    'mem.vscodeModels': '其中插件本地模型', 'mem.localModel': '本地模型',
-    'mem.modelsTotal': '本地模型总计', 'mem.noModels': '暂无运行中的本地模型',
-    'mem.chartHint': '已用内存拆分（估算）', 'mem.stopped': '本地服务已停止',
+    'mem.vscodeBody': '本体组件占用', 'mem.vscodeModels': '本地模型占用', 'mem.localModel': '本地模型',
+    'mem.noModels': '暂无运行中的本地模型', 'mem.free': '可用内存',
+    'mem.chartHint': '内存拆分（估算，以系统总量为基数）', 'mem.stopped': '本地服务已停止',
     'panel.systemUsed': '系统已用内存', 'msg.scanning': '扫描中…',
   },
 };
@@ -207,7 +207,8 @@ test('sidebar renders merged model/service cards with per-service switches', () 
   assert.strictEqual(switches[1].getAttribute('aria-checked'), 'false');
   const text = flattenText(byIdSafe(ids, 'modelsBody'));
   assert.ok(text.indexOf('补全服务') !== -1 && text.indexOf('对话服务') !== -1);
-  assert.ok(text.indexOf('运行中') !== -1, 'healthy status shown');
+  assert.ok(text.indexOf('（运行中）') !== -1, 'healthy status shown inline');
+  assert.ok(text.indexOf('（未连接）') !== -1, 'stopped service shows not-connected status');
 
   // Toggling the stopped chat service asks the extension to start it.
   switches[1].click();
@@ -225,23 +226,30 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   const memoryBody = byIdSafe(ids, 'memoryBody');
   let text = flattenText(memoryBody);
   assert.ok(text.indexOf('系统已用') !== -1);
+  // Percentages are relative to the system total (16 GB), not to used memory.
   assert.ok(text.indexOf('其他应用') !== -1);
   assert.ok(text.indexOf('系统固件') !== -1);
-  assert.ok(text.indexOf('其中插件本地模型') !== -1);
-  assert.ok(text.indexOf('75%') !== -1, 'completion slice percentage (1.5/2 GB)');
-  assert.ok(text.indexOf('25%') !== -1, 'chat slice percentage (0.5/2 GB)');
-  assert.ok(text.indexOf('1.50 GB') !== -1, 'completion slice bytes');
+  assert.ok(text.indexOf('VS Code') !== -1);
+  assert.ok(text.indexOf('本体组件占用') !== -1);
+  assert.ok(text.indexOf('本地模型占用') !== -1);
+  assert.ok(text.indexOf('可用内存') !== -1);
+  assert.ok(text.indexOf('25.0% · 4.00 GB') !== -1, 'other apps = 4/16');
+  assert.ok(text.indexOf('31.3% · 5.00 GB') !== -1, 'VS Code total = 5/16');
+  assert.ok(text.indexOf('18.8% · 3.00 GB') !== -1, 'VS Code body = 3/16');
+  assert.ok(text.indexOf('12.5% · 2.00 GB') !== -1, 'local models = 2/16');
+  assert.ok(text.indexOf('37.5% · 6.00 GB') !== -1, 'free = 6/16');
   const stackBars = descendants(memoryBody, (item) => item.className.indexOf('stackbar') !== -1);
-  assert.ok(stackBars.length >= 2, 'system bar + model bar');
+  assert.strictEqual(stackBars.length, 1, 'single full-memory stacked bar');
 
-  // Switch to the pie scheme: donuts + center labels must appear.
+  // Switch to the pie scheme: one merged donut (system + local models) + legend.
   const postedBefore = posted.length;
   schemeButtons[1].click();
   text = flattenText(memoryBody);
   const pies = descendants(memoryBody, (item) => item.className === 'pie');
-  assert.ok(pies.length >= 1, 'pie chart rendered');
-  assert.ok(text.indexOf('本地模型总计') !== -1);
-  assert.ok(text.indexOf('2.00 GB') !== -1, 'models total shown in the donut center');
+  assert.strictEqual(pies.length, 1, 'one merged pie');
+  assert.ok(text.indexOf('10.00 GB') !== -1, 'used memory shown in the donut center');
+  assert.ok(text.indexOf('系统已用 · 63%') !== -1);
+  assert.ok(text.indexOf('可用内存') !== -1);
   const centers = descendants(memoryBody, (item) => (item.className || '').indexOf('pie-center') !== -1);
   assert.ok(centers.length >= 1);
   assert.strictEqual(posted.length, postedBefore, 'scheme switching is local, no message sent');
