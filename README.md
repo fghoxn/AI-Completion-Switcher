@@ -6,21 +6,22 @@
 - 侧边栏保留原来的三选一：**云端（Copilot）、本地、关闭**。
 - 第一次切到「本地」会自动扫描本机已下载的全部模型目录，列出候选并给出推荐；之后可以随时切换补全模型。
 - 内置 **Continue 上下文长度编辑器**（4096–16384 tokens），随时改、随时同步到 `config.yaml`。
-- 本地模式显示 **实时内存监控**：侧边栏内联进度条 + 独立仪表盘页面。
+- 「本地模型与服务」合并板块：补全 / 对话两个服务各有独立开关，模型与运行状态一屏可见。
+- 本地模式显示 **实时内存监控**：系统已用内存拆分（其他应用 / 系统固件 / VS Code / 插件本地模型）+ 本地模型环形图，条状图与饼图两种样式可切换；另有独立仪表盘页面。
 
 ---
 
 ## 快速开始
 
 1. 安装扩展（二选一）：
-   - `code --install-extension ai-completion-switcher-0.2.2.vsix`
+   - `code --install-extension ai-completion-switcher-0.2.3.vsix`
    - 或把仓库复制到任意机器的 VS Code 扩展目录（见「开发与安装」）。
 2. 打开侧边栏 **AI 补全**（活动栏最后一个图标）或命令面板执行 `AI 补全: 打开选择面板`。
 3. 三种模式：
    - **云端（GitHub Copilot）**：打开内置 inline suggestion + Copilot 自动补全，关闭 Continue 的 tab 补全，停止本地服务。
    - **本地**：自动扫描模型 → 首次自动选中推荐模型 → 启动本地服务 → 把 Continue 指向本地 OpenAI 兼容端点。
    - **关闭**：关闭所有补全（Copilot、Continue），可选停止本地服务释放内存。
-4. 切换到「本地」后，侧边栏显示模型下拉框、上下文长度输入框和内存条；点 **仪表盘** 查看完整内存页面。
+4. 切换到「本地」后，侧边栏最上方是「本地模型与服务」板块（补全/对话各自开关 + 模型下拉 + 运行状态），其下是内存图表与上下文长度；点 **详情** 查看完整内存仪表盘。
 
 ---
 
@@ -102,7 +103,10 @@
 
 本地模式下：
 
-- 侧边栏显示每个角色（补全 / 聊天）的 **内存进度条**（RSS / 物理内存百分比）和系统总占用。
+- 侧边栏内存板块（位于「本地模型与服务」之后、上下文长度之前）：
+  - 系统已用内存拆成 **其他应用 / 系统固件 / VS Code（含插件本地模型）** 四段，并在 VS Code 段中单列插件本地模型占比；
+  - 本地模型环形图只包含补全与对话两个服务，合计 100%，圆心显示两者总占用，扇区与图例标出百分比和实际字节数；
+  - 右上角 **条状图 / 饼图** 分段控件切换视觉方案，选择会被记住。
 - 「仪表盘」页面（侧边栏标题栏图标或命令 `AI 补全: 打开内存监控`）显示：
   - 系统内存大环图、已用 / 总量、swap 总量与已用
   - 每个服务进程的 RSS、CPU 时间、运行时长、模型名、PID
@@ -165,7 +169,7 @@ node --test test/*.test.js
 python3 scripts/package_vsix.py
 
 # 安装/更新本机
-code --install-extension ../ai-completion-switcher-0.2.2.vsix --force
+code --install-extension ../ai-completion-switcher-0.2.3.vsix --force
 ```
 
 如果机器上没有全局 `node`（例如只装了 VS Code / DeepSeek Harness 自带运行时），把 `node` 换成任意 Node ≥ 22 的绝对路径即可；打包脚本不依赖 node。
@@ -177,10 +181,10 @@ extension.js        扩展入口：模式切换、模型选择、Continue 同步
 src/models.js       模型扫描 / 元信息推断 / 推荐评分
 src/service.js      本地服务生命周期（启动、健康检查、接管、launchd 清理、日志）
 src/continueConfig.js  Continue config.yaml 的保注释原位修改
-src/memory.js       系统内存 / 进程 RSS 采样
+src/memory.js       系统内存 / 进程内存采样、VS Code RSS、已用内存拆分
 src/webview.js      侧边栏与仪表盘的 HTML 渲染
 src/strings.js      中英双语文案
-test/*.test.js      node:test 单元测试（26 个用例）
+test/*.test.js      node:test 单元测试（31 个用例，含 webview fake-DOM 渲染测试）
 scripts/package_vsix.py  无 npm 依赖的 vsix 打包器
 ```
 
@@ -190,7 +194,7 @@ scripts/package_vsix.py  无 npm 依赖的 vsix 打包器
 git clone <你的仓库地址>
 pip install -U mlx-lm            # 或 python -m venv + pip install
 python3 scripts/package_vsix.py  # 生成 vsix
-code --install-extension ../ai-completion-switcher-0.2.2.vsix --force
+code --install-extension ../ai-completion-switcher-0.2.3.vsix --force
 ```
 
 所有机器相关的东西（Python 路径、端口、模型目录、Continue 路径、启动命令）都在设置里，仓库本身不含任何绝对路径。

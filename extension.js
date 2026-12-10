@@ -651,6 +651,12 @@ class Controller {
       case 'startServices':
         await this.startInteractive();
         break;
+      case 'startService':
+        await this.runBusy(t('msg.serviceStart'), () => this.startRoleInteractive(payload.role));
+        break;
+      case 'stopService':
+        await this.runBusy(t('msg.serviceStop'), () => this.stopRoleInteractive(payload.role));
+        break;
       case 'stopServices':
         await this.stopInteractive();
         break;
@@ -1070,6 +1076,65 @@ class Controller {
       await this.syncContinue(config);
       this.setMessage(t('msg.serviceReady'), 'ok');
     });
+  }
+
+  /** Start one role on its own (sidebar per-service switch). */
+  async startRoleInteractive(role) {
+    if (role !== 'autocomplete' && role !== 'chat') {
+      throw new Error(`unknown role: ${role}`);
+    }
+    const config = this.getConfig();
+    if (this.mode !== 'local') {
+      // Local services only make sense in local mode; switch first so the
+      // Continue/Copilot side and the status bar stay consistent.
+      await this.applyMode('local', { quiet: true });
+    }
+    await this.ensureModelSelection(config);
+    let model = this.findSelected(role);
+    if (!model) {
+      // Explicit per-service start: pick something sensible instead of failing
+      // when the chat service was never enabled/selected before.
+      const recommended = this.scan && this.scan.recommended && this.scan.recommended[role];
+      const otherRole = role === 'autocomplete' ? 'chat' : 'autocomplete';
+      const taken = this.findSelected(otherRole);
+      const fallback = this.scan && (
+        (recommended && this.scan.models.find((item) => item.id === recommended.id && item.startable))
+        || this.scan.models.find((item) => item.startable && (!taken || item.id !== taken.id))
+      );
+      if (fallback) {
+        this.selected[role] = fallback.id;
+        await this.persistSelection();
+        model = this.findSelected(role);
+      }
+    }
+    if (!model) {
+      throw new Error(t('msg.noModelsForRole', ROLE_LABEL[role]()));
+    }
+    if (!model.startable) {
+      throw new Error(t('msg.noStartable'));
+    }
+    await this.manager.startRole(role, model.path);
+    this.servicesAt = 0;
+    this.startSampler();
+    await this.syncContinue(config);
+    this.setMessage(t('msg.serviceReady'), 'ok');
+  }
+
+  /** Stop one role on its own (sidebar per-service switch). */
+  async stopRoleInteractive(role) {
+    if (role !== 'autocomplete' && role !== 'chat') {
+      throw new Error(`unknown role: ${role}`);
+    }
+    await this.manager.stopRole(role);
+    this.servicesAt = 0;
+    this.services = null;
+    this.servicesPromise = null;
+    // One fresh sample right away so the memory chart drops to the real value.
+    this.memoryOverride = await this.sampler.sample().catch(() => null);
+    if (this.mode === 'local') {
+      this.startSampler();
+    }
+    this.setMessage(t('msg.stopped'), 'ok');
   }
 
   async stopInteractive() {

@@ -5,8 +5,10 @@ const os = require('os');
 const util = require('./util');
 
 const SYSTEM_CACHE_MS = 2000;
+const VSCODE_CACHE_MS = 2000;
 
 let systemCache = { at: 0, value: null };
+let vscodeCache = { at: 0, value: null };
 
 function parseSizeToBytes(text) {
   const match = /([\d.]+)\s*(B|KB|MB|GB|TB|K|M|G|T)/i.exec(String(text || ''));
@@ -33,6 +35,7 @@ function readDarwinMemory() {
   const wired = readPages('Pages wired down');
   const compressed = readPages('Pages occupied by compressor');
   const used = (active + wired + compressed) * pageSize;
+  const wiredBytes = wired * pageSize;
   const swap = util.runCommand('sysctl', ['-n', 'vm.swapusage'], { timeout: 3000 }).stdout;
   const swapTotal = parseSizeToBytes((/total\s*=\s*([\d.]+\s*[KMGT]?B?)/i.exec(swap) || [])[1]);
   const swapUsed = parseSizeToBytes((/used\s*=\s*([\d.]+\s*[KMGT]?B?)/i.exec(swap) || [])[1]);
@@ -40,6 +43,7 @@ function readDarwinMemory() {
     totalBytes: total,
     usedBytes: used,
     freeBytes: Math.max(0, total - used),
+    wiredBytes,
     swapTotalBytes: swapTotal,
     swapUsedBytes: swapUsed,
   };
@@ -157,6 +161,87 @@ function readProcessFootprint(pid) {
 }
 
 /**
+ * Summed RSS of the VS Code application processes (main, renderer, GPU helpers
+ * and extension hosts). Local model servers are children of the extension host
+ * but are separate processes, so they are deliberately not included here: they
+ * are measured with `readProcessFootprint` and account as their own slice.
+ */
+function readVSCodeRss(force = false) {
+  const now = Date.now();
+  if (!force && vscodeCache.value !== null && now - vscodeCache.at < VSCODE_CACHE_MS) {
+    return vscodeCache.value;
+  }
+  let bytes = 0;
+  let processes = 0;
+  const consumePs = (filter) => {
+    const result = util.runCommand('ps', ['-Ao', 'pid=,rss=,command='], { timeout: 4000 });
+    if (!result.ok) {
+      return;
+    }
+    for (const line of result.stdout.split('\n')) {
+      const match = /^\s*\d+\s+(\d+)\s+(.+)$/.exec(line);
+      if (!match || !filter(match[2])) {
+        continue;
+      }
+      bytes += Number(match[1]) * 1024;
+      processes += 1;
+    }
+  };
+  try {
+    if (process.platform === 'darwin') {
+      consumePs((command) => /Visual Studio Code(?: - Insiders)?\.app\//.test(command));
+    } else if (process.platform === 'linux') {
+      consumePs((command) => /(\/usr\/share\/code|\/usr\/lib\/code|\/opt\/(?:.*\/)?code)\b|Code Helper/i.test(command));
+    } else if (process.platform === 'win32') {
+      const result = util.runCommand('tasklist', ['/FI', 'IMAGENAME eq Code.exe', '/FO', 'CSV', '/NH'], { timeout: 5000 });
+      if (result.ok) {
+        for (const line of result.stdout.split('\n')) {
+          if (!/Code\.exe/i.test(line)) {
+            continue;
+          }
+          const columns = line.split('","').map((part) => part.replace(/^"+|"+$/g, ''));
+          const kb = Number(String(columns[4] || '').replace(/[^\d]/g, ''));
+          if (Number.isFinite(kb) && kb > 0) {
+            bytes += kb * 1024;
+            processes += 1;
+          }
+        }
+      }
+    }
+  } catch {
+    // best effort: a memory chart must never break the sidebar
+  }
+  const value = { bytes, processes };
+  vscodeCache = { at: now, value };
+  return value;
+}
+
+/**
+ * Split "system used" into firmware (wired/kernel), VS Code, the local model
+ * servers and everything else. Wired pages already contain the Metal/GPU
+ * allocations of the model servers, so those bytes are moved from firmware to
+ * the model slice instead of being counted twice.
+ */
+function computeBreakdown(system, modelsBytes, vscodeBytes) {
+  const usedBytes = Number(system.usedBytes) || 0;
+  const wiredBytes = Number(system.wiredBytes) || 0;
+  const models = Math.max(0, Number(modelsBytes) || 0);
+  const vscode = Math.max(0, Number(vscodeBytes) || 0);
+  const firmwareBytes = Math.max(0, wiredBytes - models);
+  const accountedBytes = firmwareBytes + vscode + models;
+  return {
+    usedBytes,
+    totalBytes: Number(system.totalBytes) || 0,
+    modelsBytes: models,
+    vscodeBytes: vscode,
+    vscodeTotalBytes: vscode + models,
+    firmwareBytes,
+    otherBytes: Math.max(0, usedBytes - accountedBytes),
+    accountedBytes,
+  };
+}
+
+/**
  * Samples memory usage of the local model services and keeps a short history.
  */
 class MemorySampler {
@@ -243,6 +328,15 @@ class MemorySampler {
         processes,
         totalFootprintBytes: totalFootprint,
         percentOfSystem: system.totalBytes > 0 ? (totalFootprint / system.totalBytes) * 100 : 0,
+        breakdown: computeBreakdown(system, totalFootprint, readVSCodeRss().bytes),
+        modelSlices: processes
+          .filter((entry) => entry.footprintBytes)
+          .map((entry) => ({
+            role: entry.role,
+            bytes: entry.footprintBytes,
+            model: entry.model,
+            alive: entry.alive,
+          })),
       };
       this.lastSample = sample;
       this.history.push(sample);
@@ -266,6 +360,8 @@ class MemorySampler {
 module.exports = {
   readSystemMemory,
   readProcessFootprint,
+  readVSCodeRss,
+  computeBreakdown,
   MemorySampler,
   parseSizeToBytes,
 };

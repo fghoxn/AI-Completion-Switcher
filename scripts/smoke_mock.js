@@ -207,6 +207,12 @@ async function main() {
   await provider.resolveWebviewView({ webview, onDidDispose: () => ({ dispose() {} }) }, { subscriptions: [] }, {});
   assert.ok(webview.html.includes('云端'), 'sidebar HTML rendered');
   assert.ok(webview.html.includes('Content-Security-Policy'), 'sidebar has CSP');
+  assert.ok(webview.html.includes('本地模型与服务'), 'merged models & services section rendered');
+  assert.ok(webview.html.includes('memoryBody'), 'memory chart container rendered');
+  assert.ok(webview.html.includes('data-scheme="pie"'), 'memory scheme toggle rendered');
+  assert.ok(webview.html.includes('memoryPieView'), 'pie chart renderer present');
+  assert.ok(webview.html.includes('computeMemorySlices'), 'memory breakdown renderer present');
+  assert.ok(webview.html.includes('class="switch"') === false, 'switch DOM is rendered by JS, not static HTML');
 
   // Dashboard via the real command handler.
   await commands.get('completionSwitcher.openMemoryPanel')();
@@ -230,6 +236,7 @@ async function main() {
     assert.ok(match, `${label} has an inline script`);
     new Function(match[1]); // parse-only; never executed headlessly
     assert.ok(match[1].includes('isFormFocused'), `${label} defers renders while a form control is focused`);
+    assert.ok(match[1].includes('memoryScheme'), `${label} keeps the memory scheme toggle`);
   }
 
   extension.deactivate();

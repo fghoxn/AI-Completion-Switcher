@@ -194,6 +194,52 @@ canvas.spark { width: 100%; height: 90px; display: block; }
 .svc-card .actions { display: flex; gap: 6px; margin-top: 2px; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 @media (max-width: 520px) { .grid2 { grid-template-columns: 1fr; } }
+
+/* section header + segmented control */
+.sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.sec-head h2 { margin: 0; }
+.seg { display: inline-flex; border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.35)); border-radius: 4px; overflow: hidden; }
+.seg button { background: transparent; color: var(--vscode-foreground); border: none; border-radius: 0; padding: 2px 8px; font-size: 11px; }
+.seg button.active { background: var(--vscode-button-background); color: var(--vscode-button-foreground, #fff); }
+
+/* merged model + service cards */
+.model-card {
+  border: 1px solid var(--vscode-panel-border, rgba(128,128,128,.25));
+  border-radius: 6px; padding: 8px; margin-bottom: 8px;
+  background: var(--vscode-editorWidget-background, rgba(128,128,128,.05));
+  display: flex; flex-direction: column; gap: 6px;
+}
+.model-card:last-child { margin-bottom: 0; }
+.mc-head { display: flex; align-items: center; gap: 6px; }
+.mc-name { font-weight: 600; font-size: 12px; flex: 1 1 auto; }
+.mc-meta { color: var(--vscode-descriptionForeground); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mc-actions { display: flex; gap: 6px; }
+
+/* toggle switch */
+.switch { position: relative; width: 34px; height: 18px; padding: 0; border: none; border-radius: 9px; background: rgba(128,128,128,.4); cursor: pointer; flex: 0 0 auto; transition: background .15s ease; }
+.switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 2px rgba(0,0,0,.4); transition: left .15s ease; }
+.switch[aria-checked="true"] { background: var(--vscode-button-background, #0a84ff); }
+.switch[aria-checked="true"]::after { left: 18px; }
+.switch:disabled { opacity: .5; cursor: default; }
+
+/* memory charts */
+.stackbar { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: rgba(128,128,128,.18); }
+.stackbar.slim { height: 8px; margin-top: 3px; }
+.stackbar > div { height: 100%; transition: width .3s ease; }
+.mem-legend { display: flex; flex-direction: column; gap: 3px; font-size: 11px; margin-top: 6px; }
+.mem-legend .li { display: flex; align-items: center; gap: 6px; }
+.mem-legend .li.sub { padding-left: 15px; }
+.mem-legend .chip { width: 9px; height: 9px; border-radius: 2px; flex: 0 0 auto; }
+.mem-legend .lbl { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mem-legend .val { color: var(--vscode-descriptionForeground); white-space: nowrap; }
+.pie-wrap { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+.pie { position: relative; width: 138px; height: 138px; flex: 0 0 auto; }
+.pie svg { width: 100%; height: 100%; display: block; }
+.pie-center { position: absolute; inset: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+.pie-center .big { font-size: 14px; font-weight: 700; line-height: 1.15; }
+.pie-center .small { font-size: 9px; color: var(--vscode-descriptionForeground); line-height: 1.2; margin-top: 1px; }
+.pie-side { flex: 1 1 150px; min-width: 150px; }
+.chart-cap { font-size: 10px; color: var(--vscode-descriptionForeground); margin: 2px 0 3px 0; }
 `;
 
 // Webview runtime. Plain ES5-ish JS, no template literals to keep the HTML simple.
@@ -287,6 +333,219 @@ const SHARED_JS = `
     toastTimer = setTimeout(function () { toast.className = 'toast hidden'; }, 6000);
   }
 
+  // ---- memory charts -------------------------------------------------------
+  const SLICE_COLORS = {
+    models: '#a371f7',
+    vscode: '#58a6ff',
+    firmware: '#d29922',
+    other: '#6e7681',
+    autocomplete: '#3fb950',
+    chat: '#d29922',
+  };
+
+  let memoryScheme = 'bars';
+  try {
+    const savedState = vscode.getState && vscode.getState();
+    if (savedState && savedState.memoryScheme === 'pie') memoryScheme = 'pie';
+  } catch (error) { memoryScheme = 'bars'; }
+
+  function setMemoryScheme(scheme) {
+    memoryScheme = scheme === 'pie' ? 'pie' : 'bars';
+    try { vscode.setState({ memoryScheme: memoryScheme }); } catch (error) { /* ignore */ }
+    renderMemory();
+  }
+
+  function pctOf(value, total) { return total > 0 ? (Number(value) || 0) / total * 100 : 0; }
+
+  function svgEl(name, attrs) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const key of Object.keys(attrs || {})) node.setAttribute(key, attrs[key]);
+    return node;
+  }
+
+  function donut(slices, centerBig, centerSmall) {
+    const wrap = h('div', { className: 'pie' });
+    const svg = svgEl('svg', { viewBox: '0 0 120 120' });
+    const radius = 42;
+    const circumference = 2 * Math.PI * radius;
+    const total = slices.reduce(function (sum, slice) { return sum + Math.max(0, slice.value || 0); }, 0);
+    const ring = svgEl('circle', { cx: '60', cy: '60', r: String(radius), fill: 'none', 'stroke-width': '18' });
+    ring.style.stroke = 'rgba(128,128,128,.18)';
+    svg.appendChild(ring);
+    let offset = 0;
+    slices.forEach(function (slice) {
+      const value = Math.max(0, slice.value || 0);
+      if (!total || !value) return;
+      const fraction = value / total;
+      const arc = svgEl('circle', {
+        cx: '60', cy: '60', r: String(radius), fill: 'none', 'stroke-width': '18',
+        'stroke-dasharray': (fraction * circumference).toFixed(2) + ' ' + (circumference - fraction * circumference).toFixed(2),
+        'stroke-dashoffset': String(-(offset * circumference)),
+        transform: 'rotate(-90 60 60)',
+      });
+      arc.style.stroke = slice.color;
+      svg.appendChild(arc);
+      offset += fraction;
+      if (slice.caption && fraction >= 0.06) {
+        const mid = (offset - fraction / 2) * Math.PI * 2 - Math.PI / 2;
+        const text = svgEl('text', {
+          x: (60 + Math.cos(mid) * radius).toFixed(1),
+          y: (60 + Math.sin(mid) * radius).toFixed(1),
+          'text-anchor': 'middle',
+          'dominant-baseline': 'middle',
+          'font-size': '8',
+          'font-weight': '600',
+          fill: '#fff',
+        });
+        text.textContent = slice.caption;
+        svg.appendChild(text);
+      }
+    });
+    wrap.appendChild(svg);
+    if (centerBig) {
+      wrap.appendChild(h('div', { className: 'pie-center' }, [
+        h('div', { className: 'big', text: centerBig }),
+        centerSmall ? h('div', { className: 'small', text: centerSmall }) : null,
+      ]));
+    }
+    return wrap;
+  }
+
+  function stackBar(slices, slim) {
+    const bar = h('div', { className: 'stackbar' + (slim ? ' slim' : '') });
+    const total = slices.reduce(function (sum, slice) { return sum + Math.max(0, slice.value || 0); }, 0);
+    slices.forEach(function (slice) {
+      const value = Math.max(0, slice.value || 0);
+      if (!total || !value) return;
+      const seg = h('div', { title: bytes(value) });
+      seg.style.width = (value / total * 100).toFixed(2) + '%';
+      seg.style.background = slice.color;
+      bar.appendChild(seg);
+    });
+    return bar;
+  }
+
+  function legendRows(rows) {
+    const box = h('div', { className: 'mem-legend' });
+    rows.forEach(function (row) {
+      const item = h('div', { className: 'li' + (row.sub ? ' sub' : '') }, [
+        h('span', { className: 'chip' }),
+        h('span', { className: 'lbl', text: row.label }),
+        h('span', { className: 'val', text: row.val }),
+      ]);
+      item.firstChild.style.background = row.color;
+      box.appendChild(item);
+    });
+    return box;
+  }
+
+  function computeMemorySlices(memory, stopped) {
+    const system = (memory && memory.system) || {};
+    const breakdown = (memory && memory.breakdown) || {};
+    const used = Number(system.usedBytes) || 0;
+    const total = Number(system.totalBytes) || 0;
+    const models = stopped
+      ? 0
+      : (Number(breakdown.modelsBytes) || Number(memory && memory.totalFootprintBytes) || 0);
+    const vscode = Number(breakdown.vscodeBytes) || 0;
+    const firmware = Math.max(0, Number(breakdown.firmwareBytes) || 0);
+    const other = Math.max(0, used - models - vscode - firmware);
+    return {
+      used: used,
+      total: total,
+      models: models,
+      vscode: vscode,
+      firmware: firmware,
+      other: other,
+      usedPct: pctOf(used, total),
+      modelsPct: pctOf(models, used),
+      vscodePct: pctOf(vscode + models, used),
+      firmwarePct: pctOf(firmware, used),
+      otherPct: pctOf(other, used),
+    };
+  }
+
+  function systemLegendRows(data) {
+    return [
+      { label: t('mem.otherApps'), color: SLICE_COLORS.other, val: data.otherPct.toFixed(1) + '% · ' + bytes(data.other) },
+      { label: t('mem.firmware'), color: SLICE_COLORS.firmware, val: data.firmwarePct.toFixed(1) + '% · ' + bytes(data.firmware) },
+      { label: t('mem.vscode'), color: SLICE_COLORS.vscode, val: data.vscodePct.toFixed(1) + '% · ' + bytes(data.vscode + data.models) },
+      { label: t('mem.vscodeModels'), color: SLICE_COLORS.models, sub: true, val: data.modelsPct.toFixed(1) + '% · ' + bytes(data.models) },
+    ];
+  }
+
+  function modelSlicesFor(memory) {
+    const list = ((memory && memory.modelSlices) || []).filter(function (slice) { return Number(slice.bytes) > 0; });
+    const total = list.reduce(function (sum, slice) { return sum + (Number(slice.bytes) || 0); }, 0);
+    return list.map(function (slice) {
+      return {
+        role: slice.role,
+        label: slice.role === 'autocomplete' ? t('svc.autocomplete') : t('svc.chat'),
+        value: Number(slice.bytes) || 0,
+        pct: pctOf(Number(slice.bytes) || 0, total),
+        color: slice.role === 'autocomplete' ? SLICE_COLORS.autocomplete : SLICE_COLORS.chat,
+      };
+    });
+  }
+
+  function memoryBarsView(data, memory) {
+    const box = h('div');
+    box.appendChild(h('div', { className: 'kv' }, [
+      h('span', { className: 'k', text: t('mem.systemUsedShort') }),
+      h('span', { text: bytes(data.used) + ' / ' + bytes(data.total) + ' (' + data.usedPct.toFixed(0) + '%)' }),
+    ]));
+    box.appendChild(stackBar([
+      { value: data.models, color: SLICE_COLORS.models },
+      { value: data.vscode, color: SLICE_COLORS.vscode },
+      { value: data.firmware, color: SLICE_COLORS.firmware },
+      { value: data.other, color: SLICE_COLORS.other },
+    ]));
+    box.appendChild(legendRows(systemLegendRows(data)));
+    box.appendChild(h('div', { className: 'kv', style: 'margin-top:10px' }, [
+      h('span', { className: 'k', text: t('mem.localModel') }),
+      h('span', { text: bytes(data.models) }),
+    ]));
+    const models = modelSlicesFor(memory);
+    if (models.length) {
+      box.appendChild(stackBar(models, true));
+      box.appendChild(legendRows(models.map(function (slice) {
+        return { label: slice.label, value: slice.value, color: slice.color, val: slice.pct.toFixed(0) + '% · ' + bytes(slice.value) };
+      })));
+    } else {
+      box.appendChild(h('div', { className: 'muted small', text: t('mem.noModels') }));
+    }
+    box.appendChild(h('div', { className: 'chart-cap', text: t('mem.chartHint') }));
+    return box;
+  }
+
+  function memoryPieView(data, memory) {
+    const box = h('div');
+    const systemSlices = [
+      { value: data.other, color: SLICE_COLORS.other, caption: data.otherPct >= 6 ? data.otherPct.toFixed(0) + '%' : '' },
+      { value: data.firmware, color: SLICE_COLORS.firmware, caption: data.firmwarePct >= 6 ? data.firmwarePct.toFixed(0) + '%' : '' },
+      { value: data.vscode, color: SLICE_COLORS.vscode, caption: data.vscodePct >= 6 ? data.vscodePct.toFixed(0) + '%' : '' },
+      { value: data.models, color: SLICE_COLORS.models, caption: data.modelsPct >= 6 ? data.modelsPct.toFixed(0) + '%' : '' },
+    ];
+    box.appendChild(h('div', { className: 'pie-wrap' }, [
+      donut(systemSlices, bytes(data.used), t('mem.systemUsedShort') + ' · ' + data.usedPct.toFixed(0) + '%'),
+      h('div', { className: 'pie-side' }, [legendRows(systemLegendRows(data))]),
+    ]));
+    const models = modelSlicesFor(memory);
+    const modelsTotal = models.reduce(function (sum, slice) { return sum + slice.value; }, 0);
+    box.appendChild(h('div', { className: 'pie-wrap', style: 'margin-top:12px' }, [
+      donut(models.length
+        ? models.map(function (slice) { return { value: slice.value, color: slice.color, caption: slice.pct.toFixed(0) + '%' }; })
+        : [{ value: 1, color: 'rgba(128,128,128,.35)', caption: '' }], bytes(modelsTotal), t('mem.modelsTotal')),
+      h('div', { className: 'pie-side' }, [models.length
+        ? legendRows(models.map(function (slice) {
+          return { label: slice.label, value: slice.value, color: slice.color, val: slice.pct.toFixed(1) + '% · ' + bytes(slice.value) };
+        }))
+        : h('div', { className: 'muted small', text: t('mem.noModels') })]),
+    ]));
+    box.appendChild(h('div', { className: 'chart-cap', text: t('mem.chartHint') }));
+    return box;
+  }
+
   function renderModes() {
     const buttons = document.querySelectorAll('.mode');
     buttons.forEach(function (button) {
@@ -347,24 +606,64 @@ const SHARED_JS = `
       container.appendChild(h('div', { className: 'muted', text: state.scan && state.scan.scannedAt ? t('model.noModels') : t('msg.scanning') }));
       return;
     }
+    const services = state.services || {};
     for (const role of ['autocomplete', 'chat']) {
-      const field = h('div', { className: 'field' });
-      const labelRow = h('div', { className: 'field-label' }, [
-        h('span', { text: role === 'autocomplete' ? t('model.autocomplete') : t('model.chat') }),
-      ]);
-      const recommended = state.recommended && state.recommended[role];
+      const status = services[role] || {};
+      const card = h('div', { className: 'model-card' });
+
+      const head = h('div', { className: 'mc-head' });
+      head.appendChild(h('span', { className: status.healthy ? 'dot ok' : status.pid ? 'dot warn' : 'dot' }));
+      head.appendChild(h('span', { className: 'mc-name', text: role === 'autocomplete' ? t('svc.autocomplete') : t('svc.chat') }));
+      const toggle = h('button', { className: 'switch', 'aria-checked': status.healthy ? 'true' : 'false', role: 'switch' });
+      toggle.type = 'button';
+      const roleLabel = role === 'autocomplete' ? t('svc.autocomplete') : t('svc.chat');
+      toggle.setAttribute('aria-label', (status.healthy ? t('btn.stop') : t('btn.start')) + ' ' + roleLabel);
+      toggle.title = status.healthy ? t('btn.stop') : t('btn.start');
+      if (state.busy) toggle.disabled = true;
+      toggle.addEventListener('click', function () {
+        action(status.healthy ? 'stopService' : 'startService', { role: role });
+      });
+      head.appendChild(toggle);
+      card.appendChild(head);
+
       const draftKey = 'model:' + role;
       const pendingModel = drafts[draftKey];
       if (pendingModel && state.selected && state.selected[role] === pendingModel) {
         delete drafts[draftKey];
       }
       const selected = pendingModel || (state.selected ? state.selected[role] : null);
+      const recommended = state.recommended && state.recommended[role];
+      const field = h('div', { className: 'field' });
+      const labelRow = h('div', { className: 'field-label' }, [
+        h('span', { className: 'muted', text: role === 'autocomplete' ? t('model.autocomplete') : t('model.chat') }),
+      ]);
       if (recommended && recommended.id === selected) {
         labelRow.appendChild(h('span', { className: 'badge good', text: t('model.recommended') }));
       }
       field.appendChild(labelRow);
       field.appendChild(buildSelect(role, selected));
-      container.appendChild(field);
+      card.appendChild(field);
+
+      let meta = '';
+      if (status.healthy) {
+        meta = t('status.running');
+        if (status.model) meta += ' · ' + status.model;
+        if (status.pid) meta += ' · pid ' + status.pid;
+        meta += ' · :' + status.port;
+      } else if (status.pid) {
+        meta = t('status.starting') + (status.port ? ' · :' + status.port : '');
+      } else {
+        meta = t('status.stopped');
+      }
+      card.appendChild(h('div', { className: 'mc-meta', text: meta, title: meta }));
+
+      const actions = h('div', { className: 'mc-actions' });
+      const restart = h('button', { className: 'small secondary', text: t('btn.restart') });
+      restart.disabled = Boolean(state.busy);
+      restart.addEventListener('click', function () { action('restart', { role: role }); });
+      actions.appendChild(restart);
+      card.appendChild(actions);
+      container.appendChild(card);
     }
     const scanInfo = $('scanInfo');
     if (scanInfo) {
@@ -469,6 +768,8 @@ const SHARED_JS = `
     const stopped = state.mode !== 'local' && !running;
     const footprint = stopped ? 0 : memory.totalFootprintBytes || 0;
     const percent = stopped ? 0 : memory.percentOfSystem || 0;
+
+    // The dashboard ("memory monitor" panel) keeps its original hero card.
     const big = $('memBig');
     const sub = $('memSub');
     const modelBar = $('memBar');
@@ -507,6 +808,16 @@ const SHARED_JS = `
     const heroCpu = $('heroCpu');
     if (heroCpu) heroCpu.textContent = (system.cpuPercent || 0) + '%';
     drawSpark();
+
+    // Sidebar section: system-used breakdown + local model donut/bars.
+    const body = $('memoryBody');
+    if (!body) return;
+    body.textContent = '';
+    document.querySelectorAll('#memScheme button').forEach(function (button) {
+      button.classList.toggle('active', button.getAttribute('data-scheme') === memoryScheme);
+    });
+    const data = computeMemorySlices(memory, stopped);
+    body.appendChild(memoryScheme === 'pie' ? memoryPieView(data, memory) : memoryBarsView(data, memory));
   }
 
   function drawSpark() {
@@ -652,6 +963,11 @@ const SHARED_JS = `
     bind('btnContinueConfig', 'openContinueConfig');
     bind('btnRefresh', 'refresh');
     bind('btnTakeover', 'takeover');
+    document.querySelectorAll('#memScheme button').forEach(function (button) {
+      button.addEventListener('click', function () {
+        setMemoryScheme(button.getAttribute('data-scheme'));
+      });
+    });
     window.addEventListener('message', function (event) {
       const data = event.data || {};
       if (data.type === 'state') {
@@ -714,41 +1030,30 @@ function buildHtml(options) {
         </div>
       </section>
       <section class="section" id="modelsSection">
-        <h2>${lang === 'zh' ? '本地模型' : 'Local models'}</h2>
+        <div class="sec-head"><h2>${lang === 'zh' ? '本地模型与服务' : 'Local models & services'}</h2></div>
         <div id="modelsBody"></div>
-        <div class="row" style="margin-top:6px">
+        <div class="row" style="margin-top:8px;flex-wrap:wrap">
           <button class="small secondary" id="btnRescan">${lang === 'zh' ? '重新扫描' : 'Rescan'}</button>
           <span class="muted small" id="scanInfo"></span>
+          <button class="link" id="btnTakeover" style="margin-left:auto">${lang === 'zh' ? '接管 launchd 服务' : 'Adopt launchd services'}</button>
+        </div>
+      </section>
+      <section class="section" id="memorySection">
+        <div class="sec-head">
+          <h2>${lang === 'zh' ? '内存占用' : 'Memory usage'}</h2>
+          <div class="seg" id="memScheme">
+            <button type="button" data-scheme="bars" class="active">${lang === 'zh' ? '条状图' : 'Bars'}</button>
+            <button type="button" data-scheme="pie">${lang === 'zh' ? '饼图' : 'Pie'}</button>
+          </div>
+        </div>
+        <div id="memoryBody"></div>
+        <div class="row" style="margin-top:6px">
+          <button class="link" id="btnOpenMemory">${lang === 'zh' ? '详情 ›' : 'Details ›'}</button>
         </div>
       </section>
       <section class="section">
         <h2>${lang === 'zh' ? '上下文长度' : 'Context length'}</h2>
         <div id="contextBody"></div>
-      </section>
-      <section class="section">
-        <h2>${lang === 'zh' ? '服务状态' : 'Services'}</h2>
-        <div class="svc" id="servicesBody"></div>
-        <div class="row" style="margin-top:8px;flex-wrap:wrap">
-          <button class="small" id="btnStart">${lang === 'zh' ? '启动' : 'Start'}</button>
-          <button class="small secondary" id="btnStop">${lang === 'zh' ? '停止' : 'Stop'}</button>
-          <button class="small secondary" id="btnRestartAc">${lang === 'zh' ? '重启补全' : 'Restart completion'}</button>
-        </div>
-        <div class="row" style="margin-top:6px">
-          <button class="link" id="btnTakeover">${lang === 'zh' ? '接管 launchd 服务' : 'Adopt launchd services'}</button>
-        </div>
-      </section>
-      <section class="section">
-        <h2>${lang === 'zh' ? '内存占用' : 'Memory usage'}</h2>
-        <div class="gauge">
-          <div class="spread">
-            <span class="mem-big" id="memBig">—</span>
-            <button class="link" id="btnOpenMemory">${lang === 'zh' ? '详情 ›' : 'Details ›'}</button>
-          </div>
-          <div class="bar"><div id="memBar" style="width:0%"></div></div>
-          <div class="mem-sub" id="memSub"></div>
-          <div class="bar" title="system"><div id="memSystemBar" style="width:0%"></div></div>
-          <div class="legend"><span id="memSystemText"></span></div>
-        </div>
       </section>
       <div class="footer">
         <button class="link" id="btnSettings">${lang === 'zh' ? '设置' : 'Settings'}</button>

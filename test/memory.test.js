@@ -42,3 +42,30 @@ test('MemorySampler samples processes and keeps bounded history', async () => {
   await sampler.sample();
   assert.strictEqual(sampler.history.length, 2, 'history capped');
 });
+
+test('computeBreakdown splits used memory without double counting models', () => {
+  const system = { totalBytes: 16 * 1024 ** 3, usedBytes: 10 * 1024 ** 3, wiredBytes: 2 * 1024 ** 3 };
+  const breakdown = memory.computeBreakdown(system, 1024 ** 3, 2 * 1024 ** 3);
+  assert.strictEqual(breakdown.modelsBytes, 1024 ** 3);
+  assert.strictEqual(breakdown.vscodeBytes, 2 * 1024 ** 3);
+  assert.strictEqual(breakdown.vscodeTotalBytes, 3 * 1024 ** 3);
+  // wired includes the model's GPU allocations; move them out of firmware.
+  assert.strictEqual(breakdown.firmwareBytes, 1024 ** 3);
+  assert.strictEqual(breakdown.otherBytes, 10 * 1024 ** 3 - 4 * 1024 ** 3);
+  assert.strictEqual(breakdown.accountedBytes, 4 * 1024 ** 3);
+});
+
+test('computeBreakdown clamps negative firmware/other values', () => {
+  const system = { totalBytes: 16 * 1024 ** 3, usedBytes: 1024 ** 3, wiredBytes: 512 * 1024 ** 2 };
+  const breakdown = memory.computeBreakdown(system, 2 * 1024 ** 3, 4 * 1024 ** 3);
+  assert.strictEqual(breakdown.firmwareBytes, 0);
+  assert.strictEqual(breakdown.otherBytes, 0);
+});
+
+test('readVSCodeRss returns a numeric byte count', () => {
+  const result = memory.readVSCodeRss();
+  assert.strictEqual(typeof result.bytes, 'number');
+  assert.ok(result.bytes >= 0);
+  assert.strictEqual(typeof result.processes, 'number');
+  assert.ok(result.processes >= 0);
+});
