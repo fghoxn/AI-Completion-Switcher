@@ -207,6 +207,7 @@ const SHARED_JS = `
   let lastMessageId = 0;
   let dragging = false;
   let renderTimer = null;
+  let pointerDown = false;
   const drafts = {};
 
   function t(key) {
@@ -596,7 +597,7 @@ const SHARED_JS = `
 
   function render() {
     if (!state) return;
-    if (isFormFocused()) {
+    if (pointerDown || isFormFocused()) {
       scheduleRender();
       return;
     }
@@ -654,6 +655,13 @@ const SHARED_JS = `
       }
     });
     window.addEventListener('resize', drawSpark);
+    // Never rebuild the DOM while a pointer is down or focus sits in a form
+    // control: that would swallow the pending click / close the dropdown.
+    document.addEventListener('pointerdown', function () { pointerDown = true; }, true);
+    document.addEventListener('pointerup', function () {
+      pointerDown = false;
+      scheduleRender();
+    }, true);
     document.addEventListener('focusout', function () {
       if (renderTimer) return;
       setTimeout(scheduleRender, 150);
