@@ -249,7 +249,7 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   const colors = chips.map((chip) => chip.style.background);
   assert.ok(colors.indexOf('#658ae4') !== -1, 'VS Code body block is #658AE4');
   assert.ok(colors.indexOf('#28314e') !== -1, 'local models overlay #28314E');
-  assert.ok(colors.indexOf('#a1feef') !== -1, 'other apps block is #A1FEEF');
+  assert.ok(colors.indexOf('#800020') !== -1, 'other apps block is burgundy #800020');
   assert.ok(colors.some((color) => color.indexOf('editor-background') !== -1), 'free block matches the background');
   assert.ok(text.indexOf('VS Code') < text.indexOf('其他应用'), 'other apps moved right of VS Code');
   assert.ok(text.indexOf('本地模型占用') < text.indexOf('其他应用'), 'models overlay sits inside the VS Code block');
@@ -259,11 +259,15 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   const stackBars = descendants(memoryBody, (item) => item.className.indexOf('stackbar') !== -1);
   assert.strictEqual(stackBars.length, 2, 'system bar + local model slim bar');
   const mainBar = stackBars[0];
-  assert.strictEqual(mainBar.children.length, 4, 'VS Code body / models overlay / other apps / free');
-  assert.strictEqual(mainBar.children[0].style.width, '18.75%', 'VS Code body first');
-  assert.strictEqual(mainBar.children[1].style.width, '12.50%', 'models overlay on VS Code');
-  assert.strictEqual(mainBar.children[2].style.width, '31.25%', 'other apps third');
-  assert.strictEqual(mainBar.children[3].style.width, '37.50%', 'free last');
+  assert.strictEqual(mainBar.children.length, 3, 'three outer-bordered blocks: VS Code / other apps / free');
+  assert.strictEqual(mainBar.children[0].style.width, '31.25%', 'VS Code block first');
+  assert.strictEqual(mainBar.children[0].children.length, 2, 'VS Code block keeps body + models parts side by side');
+  assert.strictEqual(mainBar.children[0].children[0].style.width, '60.00%', 'body share inside VS Code block');
+  assert.strictEqual(mainBar.children[0].children[1].style.width, '40.00%', 'models share inside VS Code block');
+  assert.strictEqual(mainBar.children[1].style.width, '31.25%', 'other apps block second');
+  assert.strictEqual(mainBar.children[1].children[0].style.width, '100.00%', 'single segment inside other apps block');
+  assert.strictEqual(mainBar.children[2].style.width, '37.50%', 'free block last');
+  assert.strictEqual(mainBar.children[2].children[0].style.width, '100.00%', 'single segment inside free block');
   const barsChips = descendants(memoryBody, (item) => item.className === 'chip');
   const barColors = barsChips.map((chip) => chip.style.background);
   assert.ok(barColors.indexOf('#f6c12c') !== -1, 'completion model uses #F6C12C');
@@ -282,9 +286,10 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   const centers = descendants(memoryBody, (item) => (item.className || '').indexOf('pie-center') !== -1);
   assert.ok(centers.length >= 1);
   const glassLines = descendants(pies[0], (item) => item.tagName === 'LINE');
-  assert.strictEqual(glassLines.length, 3, 'liquid-glass separators between the four slices');
+  assert.strictEqual(glassLines.length, 3, 'thin external separators between the four slices');
+  assert.ok(glassLines.every((line) => line.style.stroke.indexOf('editor-background') !== -1), 'separators match the background');
   const rims = descendants(pies[0], (item) => item.tagName === 'CIRCLE');
-  assert.ok(rims.length >= 7, 'track + four slices + inner/outer rims');
+  assert.strictEqual(rims.length, 5, 'track + four slices, no extra rims');
   assert.strictEqual(posted.length, postedBefore, 'scheme switching is local, no message sent');
 });
 

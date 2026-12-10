@@ -227,10 +227,10 @@ canvas.spark { width: 100%; height: 90px; display: block; }
 .switch:disabled { opacity: .5; cursor: default; }
 
 /* memory charts */
-.stackbar { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: rgba(128,128,128,.18); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.45), 0 2px 10px rgba(0,0,0,.25); backdrop-filter: blur(8px) saturate(1.25); -webkit-backdrop-filter: blur(8px) saturate(1.25); }
-.stackbar.slim { height: 8px; margin-top: 3px; }
-.stackbar > div { height: 100%; transition: width .3s ease; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.16); }
-.stackbar > div + div { border-left: 1px solid rgba(255,255,255,.35); }
+.stackbar { display: flex; gap: 2px; height: 14px; }
+.stackbar.slim { height: 9px; margin-top: 3px; }
+.seg-block { display: flex; height: 100%; border: 1px solid rgba(255,255,255,.38); border-radius: 3px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+.seg-block > div { height: 100%; transition: width .3s ease; }
 .mem-legend { display: flex; flex-direction: column; gap: 3px; font-size: 11px; margin-top: 6px; }
 .mem-legend .li { display: flex; align-items: center; gap: 6px; }
 .mem-legend .li.sub { padding-left: 15px; }
@@ -342,7 +342,7 @@ const SHARED_JS = `
   const SLICE_COLORS = {
     models: '#28314e',
     vscode: '#658ae4',
-    other: '#a1feef',
+    other: '#800020',
     autocomplete: '#f6c12c',
     chat: '#063c85',
     free: 'var(--vscode-editor-background, #1e1e1e)',
@@ -368,7 +368,7 @@ const SHARED_JS = `
     return node;
   }
 
-  function donut(slices, centerBig, centerSmall, glass) {
+  function donut(slices, centerBig, centerSmall, separated) {
     const wrap = h('div', { className: 'pie' });
     const svg = svgEl('svg', { viewBox: '0 0 120 120' });
     const radius = 42;
@@ -406,7 +406,7 @@ const SHARED_JS = `
         svg.appendChild(text);
       }
     });
-    if (glass) {
+    if (separated) {
       let acc = 0;
       slices.forEach(function (slice, index) {
         acc += Math.max(0, slice.value || 0) / total;
@@ -417,18 +417,12 @@ const SHARED_JS = `
           y1: (60 + Math.sin(angle) * 33).toFixed(1),
           x2: (60 + Math.cos(angle) * 51).toFixed(1),
           y2: (60 + Math.sin(angle) * 51).toFixed(1),
-          'stroke-width': '1.4',
-          'stroke-linecap': 'round',
+          'stroke-width': '3',
+          'stroke-linecap': 'butt',
         });
-        separator.style.stroke = 'rgba(255,255,255,.45)';
+        separator.style.stroke = 'var(--vscode-editor-background, #1e1e1e)';
         svg.appendChild(separator);
       });
-      const outerRim = svgEl('circle', { cx: '60', cy: '60', r: '51.5', fill: 'none', 'stroke-width': '1.2' });
-      outerRim.style.stroke = 'rgba(255,255,255,.28)';
-      svg.appendChild(outerRim);
-      const innerRim = svgEl('circle', { cx: '60', cy: '60', r: '32.5', fill: 'none', 'stroke-width': '1.2' });
-      innerRim.style.stroke = 'rgba(255,255,255,.22)';
-      svg.appendChild(innerRim);
     }
     wrap.appendChild(svg);
     if (centerBig) {
@@ -440,16 +434,28 @@ const SHARED_JS = `
     return wrap;
   }
 
-  function stackBar(slices, slim) {
+  function segmentsBar(groups, slim) {
     const bar = h('div', { className: 'stackbar' + (slim ? ' slim' : '') });
-    const total = slices.reduce(function (sum, slice) { return sum + Math.max(0, slice.value || 0); }, 0);
-    slices.forEach(function (slice) {
-      const value = Math.max(0, slice.value || 0);
-      if (!total || !value) return;
-      const seg = h('div', { title: bytes(value) });
-      seg.style.width = (value / total * 100).toFixed(2) + '%';
-      seg.style.background = slice.color;
-      bar.appendChild(seg);
+    let total = 0;
+    groups.forEach(function (parts) {
+      parts.forEach(function (part) { total += Math.max(0, part.value || 0); });
+    });
+    if (!total) return bar;
+    groups.forEach(function (parts) {
+      let sum = 0;
+      parts.forEach(function (part) { sum += Math.max(0, part.value || 0); });
+      if (!sum) return;
+      const block = h('div', { className: 'seg-block', title: bytes(sum) });
+      block.style.width = (sum / total * 100).toFixed(2) + '%';
+      parts.forEach(function (part) {
+        const value = Math.max(0, part.value || 0);
+        if (!value) return;
+        const seg = h('div');
+        seg.style.width = (value / sum * 100).toFixed(2) + '%';
+        seg.style.background = part.color;
+        block.appendChild(seg);
+      });
+      bar.appendChild(block);
     });
     return bar;
   }
@@ -543,11 +549,10 @@ const SHARED_JS = `
       h('span', { className: 'k', text: t('mem.systemUsedShort') }),
       h('span', { text: bytes(data.used) + ' / ' + bytes(data.total) + ' (' + data.usedPct.toFixed(0) + '%)' }),
     ]));
-    box.appendChild(stackBar([
-      { value: data.vscodeBody, color: SLICE_COLORS.vscode },
-      { value: data.models, color: SLICE_COLORS.models },
-      { value: data.other, color: SLICE_COLORS.other },
-      { value: data.free, color: SLICE_COLORS.free },
+    box.appendChild(segmentsBar([
+      [{ value: data.vscodeBody, color: SLICE_COLORS.vscode }, { value: data.models, color: SLICE_COLORS.models }],
+      [{ value: data.other, color: SLICE_COLORS.other }],
+      [{ value: data.free, color: SLICE_COLORS.free }],
     ]));
     box.appendChild(legendRows(systemLegendRows(data)));
     box.appendChild(h('div', { className: 'chart-cap', text: t('mem.chartHint') }));
@@ -557,7 +562,7 @@ const SHARED_JS = `
     ]));
     const models = data.models > 0 ? modelSlicesFor(memoryRef) : [];
     if (models.length) {
-      box.appendChild(stackBar(models, true));
+      box.appendChild(segmentsBar(models.map(function (slice) { return [{ value: slice.value, color: slice.color }]; }), true));
       box.appendChild(legendRows(modelLegendRows(models)));
     } else {
       box.appendChild(h('div', { className: 'muted small', text: t('mem.noModels') }));
