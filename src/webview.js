@@ -227,9 +227,10 @@ canvas.spark { width: 100%; height: 90px; display: block; }
 .switch:disabled { opacity: .5; cursor: default; }
 
 /* memory charts */
-.stackbar { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: rgba(128,128,128,.18); }
+.stackbar { display: flex; height: 12px; border-radius: 4px; overflow: hidden; background: rgba(128,128,128,.18); border: 1px solid rgba(255,255,255,.22); box-shadow: inset 0 1px 0 rgba(255,255,255,.38), inset 0 -1px 0 rgba(0,0,0,.35), 0 0 0 1px rgba(0,0,0,.45), 0 2px 10px rgba(0,0,0,.25); backdrop-filter: blur(8px) saturate(1.25); -webkit-backdrop-filter: blur(8px) saturate(1.25); }
 .stackbar.slim { height: 8px; margin-top: 3px; }
-.stackbar > div { height: 100%; transition: width .3s ease; }
+.stackbar > div { height: 100%; transition: width .3s ease; box-shadow: inset 0 1px 0 rgba(255,255,255,.35), inset 0 0 0 1px rgba(255,255,255,.16); }
+.stackbar > div + div { border-left: 1px solid rgba(255,255,255,.35); }
 .mem-legend { display: flex; flex-direction: column; gap: 3px; font-size: 11px; margin-top: 6px; }
 .mem-legend .li { display: flex; align-items: center; gap: 6px; }
 .mem-legend .li.sub { padding-left: 15px; }
@@ -339,12 +340,12 @@ const SHARED_JS = `
 
   // ---- memory charts -------------------------------------------------------
   const SLICE_COLORS = {
-    models: '#4d6bfe',
+    models: '#28314e',
     vscode: '#a1feef',
     other: '#658ae4',
     autocomplete: '#f6c12c',
     chat: '#063c85',
-    free: '#28314e',
+    free: 'var(--vscode-editor-background, #1e1e1e)',
   };
 
   let memoryScheme = 'bars';
@@ -367,7 +368,7 @@ const SHARED_JS = `
     return node;
   }
 
-  function donut(slices, centerBig, centerSmall) {
+  function donut(slices, centerBig, centerSmall, glass) {
     const wrap = h('div', { className: 'pie' });
     const svg = svgEl('svg', { viewBox: '0 0 120 120' });
     const radius = 42;
@@ -405,6 +406,30 @@ const SHARED_JS = `
         svg.appendChild(text);
       }
     });
+    if (glass) {
+      let acc = 0;
+      slices.forEach(function (slice, index) {
+        acc += Math.max(0, slice.value || 0) / total;
+        if (index >= slices.length - 1 || !total) return;
+        const angle = acc * Math.PI * 2 - Math.PI / 2;
+        const separator = svgEl('line', {
+          x1: (60 + Math.cos(angle) * 33).toFixed(1),
+          y1: (60 + Math.sin(angle) * 33).toFixed(1),
+          x2: (60 + Math.cos(angle) * 51).toFixed(1),
+          y2: (60 + Math.sin(angle) * 51).toFixed(1),
+          'stroke-width': '1.4',
+          'stroke-linecap': 'round',
+        });
+        separator.style.stroke = 'rgba(255,255,255,.45)';
+        svg.appendChild(separator);
+      });
+      const outerRim = svgEl('circle', { cx: '60', cy: '60', r: '51.5', fill: 'none', 'stroke-width': '1.2' });
+      outerRim.style.stroke = 'rgba(255,255,255,.28)';
+      svg.appendChild(outerRim);
+      const innerRim = svgEl('circle', { cx: '60', cy: '60', r: '32.5', fill: 'none', 'stroke-width': '1.2' });
+      innerRim.style.stroke = 'rgba(255,255,255,.22)';
+      svg.appendChild(innerRim);
+    }
     wrap.appendChild(svg);
     if (centerBig) {
       wrap.appendChild(h('div', { className: 'pie-center' }, [
@@ -519,7 +544,8 @@ const SHARED_JS = `
       h('span', { text: bytes(data.used) + ' / ' + bytes(data.total) + ' (' + data.usedPct.toFixed(0) + '%)' }),
     ]));
     box.appendChild(stackBar([
-      { value: data.vscodeBody + data.models, color: SLICE_COLORS.vscode },
+      { value: data.vscodeBody, color: SLICE_COLORS.vscode },
+      { value: data.models, color: SLICE_COLORS.models },
       { value: data.other, color: SLICE_COLORS.other },
       { value: data.free, color: SLICE_COLORS.free },
     ]));
@@ -543,12 +569,13 @@ const SHARED_JS = `
     const box = h('div');
     const caption = function (ratio) { return ratio >= 6 ? ratio.toFixed(0) + '%' : ''; };
     const slices = [
-      { value: data.vscodeBody + data.models, color: SLICE_COLORS.vscode, caption: caption(data.vscodeBodyPct + data.modelsPct) },
+      { value: data.vscodeBody, color: SLICE_COLORS.vscode, caption: caption(data.vscodeBodyPct) },
+      { value: data.models, color: SLICE_COLORS.models, caption: caption(data.modelsPct) },
       { value: data.other, color: SLICE_COLORS.other, caption: caption(data.otherPct) },
       { value: data.free, color: SLICE_COLORS.free, caption: caption(data.freePct) },
     ];
     box.appendChild(h('div', { className: 'pie-wrap' }, [
-      donut(slices, bytes(data.used), t('mem.systemUsedShort') + ' · ' + data.usedPct.toFixed(0) + '%'),
+      donut(slices, bytes(data.used), t('mem.systemUsedShort') + ' · ' + data.usedPct.toFixed(0) + '%', true),
       h('div', { className: 'pie-side' }, [legendRows(systemLegendRows(data))]),
     ]));
     box.appendChild(h('div', { className: 'chart-cap', text: t('mem.chartHint') }));
