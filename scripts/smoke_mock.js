@@ -223,6 +223,15 @@ async function main() {
   await commands.get('completionSwitcher.openLogs')();
   assert.ok(outputLines.length > 0, 'output channel has logs after openLogs');
 
+  // The embedded client script must parse (catches syntax errors in SHARED_JS)
+  // and must defer renders while the user is interacting with form controls.
+  for (const [label, html] of [['sidebar', webview.html], ['monitor', panel.webview.html]]) {
+    const match = html.match(/<script nonce="[^"]*">([\s\S]*?)<\/script>/);
+    assert.ok(match, `${label} has an inline script`);
+    new Function(match[1]); // parse-only; never executed headlessly
+    assert.ok(match[1].includes('isFormFocused'), `${label} defers renders while a form control is focused`);
+  }
+
   extension.deactivate();
   console.log('SMOKE OK');
   console.log('mode:', globalState.get('completionSwitcher.mode'));

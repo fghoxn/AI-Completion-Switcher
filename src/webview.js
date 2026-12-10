@@ -206,6 +206,8 @@ const SHARED_JS = `
   let toastTimer = null;
   let lastMessageId = 0;
   let dragging = false;
+  let renderTimer = null;
+  const drafts = {};
 
   function t(key) {
     let text = (i18n.dict && i18n.dict[key]) || key;
@@ -255,6 +257,23 @@ const SHARED_JS = `
 
   function action(name, payload, source) {
     vscode.postMessage({ type: 'action', action: name, payload: payload || {}, source: source || null });
+  }
+
+  // The extension pushes a new state every few seconds (memory sampler). A full
+  // re-render while the user is typing in a number field would reset the value,
+  // and rebuilding an open <select> dropdown closes it. So: defer renders while
+  // a form control has focus, and remember draft values across forced renders.
+  function isFormFocused() {
+    const el = document.activeElement;
+    return Boolean(el) && el.nodeType === 1 && /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName);
+  }
+
+  function scheduleRender() {
+    if (renderTimer) return;
+    renderTimer = setTimeout(function () {
+      renderTimer = null;
+      if (!isFormFocused()) render();
+    }, 250);
   }
 
   function showToast(text, level) {
@@ -309,7 +328,11 @@ const SHARED_JS = `
     }
     if (value) select.value = value;
     select.addEventListener('change', function () {
+      drafts['model:' + role] = select.value;
       action('selectModel', { role: role, id: select.value });
+      // Release focus so the pending busy/status render can flush, while the
+      // draft keeps the chosen model visible until the extension confirms it.
+      select.blur();
     });
     return select;
   }
@@ -329,7 +352,12 @@ const SHARED_JS = `
         h('span', { text: role === 'autocomplete' ? t('model.autocomplete') : t('model.chat') }),
       ]);
       const recommended = state.recommended && state.recommended[role];
-      const selected = state.selected ? state.selected[role] : null;
+      const draftKey = 'model:' + role;
+      const pendingModel = drafts[draftKey];
+      if (pendingModel && state.selected && state.selected[role] === pendingModel) {
+        delete drafts[draftKey];
+      }
+      const selected = pendingModel || (state.selected ? state.selected[role] : null);
       if (recommended && recommended.id === selected) {
         labelRow.appendChild(h('span', { className: 'badge good', text: t('model.recommended') }));
       }
@@ -351,20 +379,27 @@ const SHARED_JS = `
     const config = state.config || {};
     const contextConfig = config.context || { autocomplete: 8192, chat: 8192 };
     for (const role of ['autocomplete', 'chat']) {
-      const value = Number(contextConfig[role]) || 8192;
+      const draftKey = 'ctx:' + role;
+      const stateValue = Number(contextConfig[role]) || 8192;
+      const draft = drafts[draftKey];
+      const shownValue = draft != null ? draft : String(stateValue);
+      const numericValue = Number(shownValue) || stateValue;
       const field = h('div', { className: 'field' });
       const labelRow = h('div', { className: 'field-label' }, [
         h('span', { text: role === 'autocomplete' ? t('ctx.autocomplete') : t('ctx.chat') }),
-        h('span', { className: 'muted', id: 'ctxValue-' + role, text: value + ' tokens' }),
+        h('span', { className: 'muted', id: 'ctxValue-' + role, text: shownValue + ' tokens' }),
       ]);
       field.appendChild(labelRow);
-      const input = h('input', { type: 'number', min: '4096', max: '16384', step: '256', value: String(value), id: 'ctxInput-' + role });
+      const input = h('input', { type: 'number', min: '4096', max: '16384', step: '256', value: shownValue, id: 'ctxInput-' + role });
       input.addEventListener('input', function () {
+        drafts[draftKey] = input.value;
         const badge = $('ctxValue-' + role);
         if (badge) badge.textContent = input.value + ' tokens';
       });
-      const slider = h('input', { type: 'range', min: '4096', max: '16384', step: '256', value: String(value), id: 'ctxRange-' + role });
+      const sliderStep = Math.max(4096, Math.min(16384, Math.round(numericValue / 256) * 256));
+      const slider = h('input', { type: 'range', min: '4096', max: '16384', step: '256', value: String(sliderStep), id: 'ctxRange-' + role });
       slider.addEventListener('input', function () {
+        drafts[draftKey] = slider.value;
         input.value = slider.value;
         const badge = $('ctxValue-' + role);
         if (badge) badge.textContent = slider.value + ' tokens';
@@ -379,6 +414,7 @@ const SHARED_JS = `
           showToast(t('config.invalidCtx', 4096, 16384), 'error');
           return;
         }
+        delete drafts[draftKey];
         action('setContext', { role: role, tokens: Math.round(tokens) });
       });
       field.appendChild(input);
@@ -560,6 +596,10 @@ const SHARED_JS = `
 
   function render() {
     if (!state) return;
+    if (isFormFocused()) {
+      scheduleRender();
+      return;
+    }
     renderModes();
     renderModels();
     renderContext();
@@ -614,6 +654,10 @@ const SHARED_JS = `
       }
     });
     window.addEventListener('resize', drawSpark);
+    document.addEventListener('focusout', function () {
+      if (renderTimer) return;
+      setTimeout(scheduleRender, 150);
+    }, true);
     vscode.postMessage({ type: 'ready' });
   }
 
