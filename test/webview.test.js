@@ -25,7 +25,7 @@ const I18N = {
     'mem.systemUsedShort': '系统已用', 'mem.otherApps': '其他应用',
     'mem.firmware': '系统固件', 'mem.vscode': 'VS Code',
     'mem.vscodeBody': '本体组件占用', 'mem.vscodeModels': '本地模型占用', 'mem.localModel': '本地模型',
-    'mem.noModels': '暂无运行中的本地模型', 'mem.free': '可用内存',
+    'mem.noModels': '暂无运行中的本地模型', 'mem.modelsTotal': '本地模型总计', 'mem.free': '可用内存',
     'mem.chartHint': '内存拆分（估算，以系统总量为基数）', 'mem.stopped': '本地服务已停止',
     'panel.systemUsed': '系统已用内存', 'msg.scanning': '扫描中…',
   },
@@ -250,15 +250,22 @@ test('memory panel renders bars breakdown and switches to pie scheme', () => {
   assert.ok(colors.indexOf('#e3b341') !== -1, 'other apps are yellow');
   assert.ok(colors.indexOf('#87ceeb') !== -1, 'VS Code is skyblue');
   assert.ok(colors.indexOf('#4d6bfe') !== -1, 'local models use deepseek blue');
+  assert.ok(text.indexOf('75.0% · 1.50 GB') !== -1, 'completion model share of local models');
+  assert.ok(text.indexOf('25.0% · 512.0 MB') !== -1, 'chat model share of local models');
   const stackBars = descendants(memoryBody, (item) => item.className.indexOf('stackbar') !== -1);
-  assert.strictEqual(stackBars.length, 1, 'single full-memory stacked bar');
+  assert.strictEqual(stackBars.length, 2, 'system bar + local model slim bar');
+  const barsChips = descendants(memoryBody, (item) => item.className === 'chip');
+  const barColors = barsChips.map((chip) => chip.style.background);
+  assert.ok(barColors.indexOf('#f6c12c') !== -1, 'completion model uses #F6C12C');
+  assert.ok(barColors.indexOf('#063c85') !== -1, 'chat model uses #063C85');
 
   // Switch to the pie scheme: one merged donut (system + local models) + legend.
   const postedBefore = posted.length;
   schemeButtons[1].click();
   text = flattenText(memoryBody);
   const pies = descendants(memoryBody, (item) => item.className === 'pie');
-  assert.strictEqual(pies.length, 1, 'one merged pie');
+  assert.strictEqual(pies.length, 2, 'merged system pie + local models pie');
+  assert.ok(text.indexOf('本地模型总计') !== -1, 'local models donut title');
   assert.ok(text.indexOf('10.00 GB') !== -1, 'used memory shown in the donut center');
   assert.ok(text.indexOf('系统已用 · 63%') !== -1);
   assert.ok(text.indexOf('可用内存') !== -1);

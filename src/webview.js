@@ -342,8 +342,8 @@ const SHARED_JS = `
     models: '#4d6bfe',
     vscode: '#87ceeb',
     other: '#e3b341',
-    autocomplete: '#3fb950',
-    chat: '#d29922',
+    autocomplete: '#f6c12c',
+    chat: '#063c85',
     free: '#3b4048',
   };
 
@@ -487,7 +487,32 @@ const SHARED_JS = `
     ];
   }
 
-  function memoryBarsView(data) {
+  function modelSlicesFor(memory) {
+    const list = ((memory && memory.modelSlices) || []).filter(function (slice) { return Number(slice.bytes) > 0; });
+    const total = list.reduce(function (sum, slice) { return sum + (Number(slice.bytes) || 0); }, 0);
+    return list.map(function (slice) {
+      const value = Number(slice.bytes) || 0;
+      return {
+        role: slice.role,
+        label: slice.role === 'autocomplete' ? t('svc.autocomplete') : t('svc.chat'),
+        value: value,
+        pct: total > 0 ? (value / total) * 100 : 0,
+        color: slice.role === 'autocomplete' ? SLICE_COLORS.autocomplete : SLICE_COLORS.chat,
+      };
+    });
+  }
+
+  function modelLegendRows(models) {
+    return models.map(function (slice) {
+      return {
+        label: slice.label,
+        color: slice.color,
+        val: slice.pct.toFixed(1) + '% · ' + bytes(slice.value),
+      };
+    });
+  }
+
+  function memoryBarsView(data, memoryRef) {
     const box = h('div');
     box.appendChild(h('div', { className: 'kv' }, [
       h('span', { className: 'k', text: t('mem.systemUsedShort') }),
@@ -501,10 +526,21 @@ const SHARED_JS = `
     ]));
     box.appendChild(legendRows(systemLegendRows(data)));
     box.appendChild(h('div', { className: 'chart-cap', text: t('mem.chartHint') }));
+    box.appendChild(h('div', { className: 'kv', style: 'margin-top:10px' }, [
+      h('span', { className: 'k', text: t('mem.localModel') }),
+      h('span', { text: bytes(data.models) }),
+    ]));
+    const models = data.models > 0 ? modelSlicesFor(memoryRef) : [];
+    if (models.length) {
+      box.appendChild(stackBar(models, true));
+      box.appendChild(legendRows(modelLegendRows(models)));
+    } else {
+      box.appendChild(h('div', { className: 'muted small', text: t('mem.noModels') }));
+    }
     return box;
   }
 
-  function memoryPieView(data) {
+  function memoryPieView(data, memoryRef) {
     const box = h('div');
     const caption = function (ratio) { return ratio >= 6 ? ratio.toFixed(0) + '%' : ''; };
     const slices = [
@@ -518,6 +554,15 @@ const SHARED_JS = `
       h('div', { className: 'pie-side' }, [legendRows(systemLegendRows(data))]),
     ]));
     box.appendChild(h('div', { className: 'chart-cap', text: t('mem.chartHint') }));
+    const models = data.models > 0 ? modelSlicesFor(memoryRef) : [];
+    box.appendChild(h('div', { className: 'pie-wrap', style: 'margin-top:10px' }, [
+      donut(models.length
+        ? models.map(function (slice) { return { value: slice.value, color: slice.color, caption: slice.pct >= 6 ? slice.pct.toFixed(0) + '%' : '' }; })
+        : [{ value: 1, color: 'rgba(128,128,128,.35)', caption: '' }], bytes(data.models), t('mem.modelsTotal')),
+      h('div', { className: 'pie-side' }, [models.length
+        ? legendRows(modelLegendRows(models))
+        : h('div', { className: 'muted small', text: t('mem.noModels') })]),
+    ]));
     return box;
   }
 
@@ -783,7 +828,7 @@ const SHARED_JS = `
       button.classList.toggle('active', button.getAttribute('data-scheme') === memoryScheme);
     });
     const data = computeMemorySlices(memory, stopped);
-    body.appendChild(memoryScheme === 'pie' ? memoryPieView(data) : memoryBarsView(data));
+    body.appendChild(memoryScheme === 'pie' ? memoryPieView(data, memory) : memoryBarsView(data, memory));
   }
 
   function drawSpark() {
